@@ -1,0 +1,9 @@
+# Never commit server configs, tokens or logs
+*.eco
+*.log
+Configs/
+server-token.txt
+discord-webhooks.txt
+*.zip
+bin/
+obj/
