@@ -3,6 +3,8 @@
 Newest first. The full history of each mod is in the README of its folder and on its mod.io page.
 
 ## 2026-12-08
+- **Eco 0.14.3:** all mods compiled against `Eco.ReferenceAssemblies` 0.14.3-beta-release-1129 without errors (add-ons together with their base mods).
+- **Artist Bonus 1.1.0** – no longer needed on Eco 0.14.3 (vanilla culture now handles paintings). The PictureFrame override is removed because it would undo the 14.3 rules; the mod does nothing now. Please uninstall it and delete `Mods/UserCode/Items/PictureFrame.override.cs`.
 - **Broken Parts Fix Pack 1.0.1** (on mod.io) – Aero Club 1.2.0 now has its own salvage for its propellers and rotor; our duplicate `[SalvageCost]` was removed, so both mods load together again. Aero Club older than 1.2.0: please update Aero Club.
 - Repository created with the source of all our mods.
 

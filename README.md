@@ -22,7 +22,7 @@ A **living, never ending Eco world** (NL/ENG). Never wiped, no meteor, **your bu
 
 | Mod | Version | Download | Needs / note |
 | --- | --- | --- | --- |
-| [Artist Bonus](mods/ArtistBonus/) | 1.0.1 | [mod.io](https://mod.io/g/eco/m/artist-bonus) | needs a PictureFrame override, see OVERRIDE.md |
+| [Artist Bonus](mods/ArtistBonus/) | 1.1.0 | [mod.io](https://mod.io/g/eco/m/artist-bonus) | not needed from Eco 0.14.3 (vanilla handles paintings); uninstall |
 | [Artist Self Rating](mods/ArtistSelfRating/) | 1.0.1 | [mod.io](https://mod.io/g/eco/m/artist-self-rating) | – |
 | [Beekeeping Tweaks](mods/BeekeepingTweaks/) | 1.1.1 | [mod.io](https://mod.io/g/eco/m/beekeeping-tweaks) | add-on: needs Beekeeping by ondulas |
 | [Broken Parts Fix Pack](mods/BrokenPartsFixPack/) | 1.0.1 | [mod.io](https://mod.io/g/eco/m/broken-parts-fix-pack) | works with Aero Club 1.2.0 |
