@@ -1,0 +1,22 @@
+name: Idea or request
+description: Suggest a feature, a setting, or a new small server-side mod.
+title: "[Idea] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        We gladly read ideas. Please note: we can only make **server-side** mods (no new 3D models, textures or client UI).
+  - type: input
+    id: mod
+    attributes:
+      label: Which mod (or "new mod")?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: What should it do, and why would it help players or server owners?
+    validations:
+      required: true

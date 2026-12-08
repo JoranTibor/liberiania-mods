@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Play on Liberiania (Discord)
+    url: https://discord.gg/sQHU6FVXKV
+    about: Questions, help with installing, or just say hi. Our server runs all these mods.
+  - name: Download the mods (mod.io)
+    url: https://mod.io/g/eco/u/jorantibor
+    about: All our mods with install files, changelogs and comments.
+  - name: A bug in Eco itself (not in our mods)
+    url: https://github.com/StrangeLoopGames/EcoIssues/issues
+    about: The official Eco bug tracker by Strange Loop Games.

@@ -1,0 +1,42 @@
+# Changelog
+
+Newest first. The full history of each mod is in the README of its folder and on its mod.io page.
+
+## 2026-12-08
+- **Broken Parts Fix Pack 1.0.1** – Aero Club 1.2.0 now has its own salvage for its propellers and rotor; our duplicate `[SalvageCost]` was removed, so both mods load together again. Aero Club older than 1.2.0: please update Aero Club.
+- Repository created with the source of all our mods.
+
+## 2026-11-26
+- **TasteBuds Cleanup 1.0.0** and **Draft Title Cleanup 1.0.0** – first release.
+
+## 2026-11-23/24
+- **Bulk Recipe Sizes 1.0.2** – fixes "Only use cached RequiresSkillAttributes" and duplicate names.
+
+## 2026-11-20
+- **Beekeeping Tweaks 1.1.1** – fixes a crash at server start caused by a chat command shortcut.
+- **Eco Server Watchdog 1.1.0** – a broken mod update no longer keeps your server down (last good code is restored).
+
+## 2026-11-19
+- **Work Order Needs 1.1.0** – `/workneeds sheet` writes the list onto a Shopping List sheet (optional Shopping List mod).
+- **Broken Parts Fix Pack 1.0.0**, **Bulk Recipe Sizes 1.0.0/1.0.1**, **Beekeeping Tweaks 1.1.0**, **Butchery Mastery Talents 1.0.0** – first releases.
+
+## 2026-11-18
+- **Repair Info 1.0.0 → 1.1.0**, **Work Order Needs 1.0.0**, **Eco Server Watchdog 1.0.0** – first releases.
+- **Liberiania Rankings 1.2.0-beta** – low-load mode.
+
+## 2026-11-12
+- **Spoiled Food Is Garbage 1.0.0** and **Liberiania Rankings 1.0.0-beta** – first release.
+
+## 2026-11-07
+- **Day/Night Lights 1.0.3** – optional real clock; sunrise and sunset per month.
+
+## 2026-10-29
+- **Day/Night Lights 1.0.2** – lamps switch on again at sunset after a backup restore.
+- **DingDong Visitors 1.0.0/1.0.1** – first release.
+
+## 2026-10-28
+- **Day/Night Lights 1.0.1, Market Stall Storage & Rules 1.0.2, Market Stalls Full 1.0.1, Fair Room Value 1.0.1, Artist Bonus 1.0.1** – the mods now compile on every server: `System.Text.Json` is not loaded by the Eco mod compiler; settings moved to Eco's own config files (`Configs/<Name>.eco`).
+- **StorageMore Waste Fix 1.0.0** and **Artist Self Rating 1.0.0** – first release.
+
+## 2026-10-16 to 2026-10-22
+- **Day/Night Lights 1.0.0**, **Market Stall Storage & Rules 1.0.0/1.0.1**, **Market Stalls Full 1.0.0**, **Fair Room Value 1.0.0**, **Artist Bonus 1.0.0** – first releases.

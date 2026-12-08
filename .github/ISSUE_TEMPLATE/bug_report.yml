@@ -1,0 +1,70 @@
+name: Bug report
+description: Something in one of our mods does not work as described.
+title: "[Bug] <mod name>: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this! One bug per issue, please.
+        Server does not start after installing a mod? Please paste the `error CS` lines from the server log.
+  - type: dropdown
+    id: mod
+    attributes:
+      label: Which mod?
+      options:
+        - Artist Bonus
+        - Artist Self Rating
+        - Beekeeping Tweaks
+        - Broken Parts Fix Pack
+        - Bulk Recipe Sizes
+        - Butchery Mastery Talents
+        - Day/Night Lights
+        - DingDong Visitors
+        - Draft Title Cleanup
+        - Eco Server Watchdog (Windows)
+        - Fair Room Value
+        - Liberiania Rankings
+        - Market Stall Storage & Rules
+        - Market Stalls Full
+        - Repair Info
+        - Spoiled Food Is Garbage
+        - StorageMore Waste Fix
+        - TasteBuds Cleanup
+        - Work Order Needs
+        - Other / not sure
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Mod version and Eco server version (shown in the server browser or log).
+      placeholder: "Day/Night Lights 1.0.3 on Eco 0.14.2.1"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Place a ...
+        2. Use ...
+        3. See ...
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines
+      description: Relevant lines from the server log (no passwords, tokens or IP addresses, please).
+      render: text
+  - type: textarea
+    id: other-mods
+    attributes:
+      label: Other mods on the server
+      description: Especially the mod that an add-on builds on (Beekeeping, Bulk Recipes, MarketMod, DingDong, Aero Club ...).
