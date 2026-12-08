@@ -3,7 +3,7 @@
 Newest first. The full history of each mod is in the README of its folder and on its mod.io page.
 
 ## 2026-12-08
-- **Broken Parts Fix Pack 1.0.1** – Aero Club 1.2.0 now has its own salvage for its propellers and rotor; our duplicate `[SalvageCost]` was removed, so both mods load together again. Aero Club older than 1.2.0: please update Aero Club.
+- **Broken Parts Fix Pack 1.0.1** (on mod.io) – Aero Club 1.2.0 now has its own salvage for its propellers and rotor; our duplicate `[SalvageCost]` was removed, so both mods load together again. Aero Club older than 1.2.0: please update Aero Club.
 - Repository created with the source of all our mods.
 
 ## 2026-11-26

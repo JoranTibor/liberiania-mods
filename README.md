@@ -25,7 +25,7 @@ A **living, never ending Eco world** (NL/ENG). Never wiped, no meteor, **your bu
 | [Artist Bonus](mods/ArtistBonus/) | 1.0.1 | [mod.io](https://mod.io/g/eco/m/artist-bonus) | needs a PictureFrame override, see OVERRIDE.md |
 | [Artist Self Rating](mods/ArtistSelfRating/) | 1.0.1 | [mod.io](https://mod.io/g/eco/m/artist-self-rating) | – |
 | [Beekeeping Tweaks](mods/BeekeepingTweaks/) | 1.1.1 | [mod.io](https://mod.io/g/eco/m/beekeeping-tweaks) | add-on: needs Beekeeping by ondulas |
-| [Broken Parts Fix Pack](mods/BrokenPartsFixPack/) | 1.0.1 | [mod.io](https://mod.io/g/eco/m/broken-parts-fix-pack) | 1.0.1 coming to mod.io (1.0.0 there clashes with Aero Club 1.2.0) |
+| [Broken Parts Fix Pack](mods/BrokenPartsFixPack/) | 1.0.1 | [mod.io](https://mod.io/g/eco/m/broken-parts-fix-pack) | works with Aero Club 1.2.0 |
 | [Bulk Recipe Sizes](mods/BulkRecipeSizes/) | 1.0.2 | [mod.io](https://mod.io/g/eco/m/bulk-recipe-sizes) | add-on: needs Bulk Recipes by GadgetPapa |
 | [Butchery Mastery Talents](mods/ButcheryMasteryTalents/) | 1.0.0 | [mod.io](https://mod.io/g/eco/m/butchery-mastery-talents) | – |
 | [Day/Night Lights](mods/DayNightLights/) | 1.0.3 | [mod.io](https://mod.io/g/eco/m/daynight-lights) | – |
