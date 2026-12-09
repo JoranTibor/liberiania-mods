@@ -1,10 +1,11 @@
-﻿# Eco Server Watchdog 1.1.0 (Windows) - keeps a dedicated Eco server running.
+﻿# Eco Server Watchdog 1.2.0 (Windows) - keeps a dedicated Eco server running.
 # Made by JoranTibor for the Eco server Liberiania [Sv Liber]. Free to use and change (MIT).
 # Read README.md first. Windows Task Scheduler runs this script every 5 minutes (install-watchdog.ps1).
 #
 # The watchdog STARTS the server only when it is not running AND one of these is true:
 #   A. Windows has just started (power cut, Windows Update reboot).
-#   B. The server crashed: Eco leaves Storage\<world>-log.db behind after a crash (a clean stop removes it).
+#   B. The server crashed: the newest Logs\log_*.log does not end with "Shutdown finished" (Eco 0.14.3 and later),
+#      or Eco left Storage\<world>-log.db behind (Eco 0.14.2 and earlier; a clean stop removes it).
 #   C. Daily restart: Configs\Maintenance.eco AutoShutdownHour is 0-23 and the world was saved around that hour.
 #   R. RESTART-REQUEST.txt is in this folder: warn players (optional Discord), stop the server cleanly, start again.
 #   T. TEST-START.txt is in this folder (start once, used by test-watchdog.ps1).
@@ -14,6 +15,8 @@
 # NEW in 1.1.0: after every complete start it keeps a copy of your Mods\UserCode .cs files (last-good\). When a start
 # fails within 2 minutes (no network or token problem), it puts changed .cs files back to that copy, sets new ones
 # aside (copy in rollback-<date>\) and starts again. At most once per 6 hours. CRASHLOOP-FIXED.txt clears a crash loop.
+# NEW in 1.2.0: crash detection for Eco 0.14.3. Statistics moved to SQLite there, so <world>-log.db no longer exists and
+# 1.1.0 never saw a crash. Now the newest server log is checked for "Shutdown finished" (every clean stop writes it).
 
 # ============================== SETTINGS (change these) ==============================
 $ServerDir         = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)  # folder with EcoServer.exe (default: parent of this folder)
@@ -284,6 +287,13 @@ try {
     if (-not $reason) {
         $crashDb = Get-ChildItem -Path $StorageDir -Filter '*-log.db' -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'Game-log.db' } | Select-Object -First 1
         if ($crashDb) { $reason = "server did not stop cleanly ($($crashDb.Name) is still there)" }
+    }
+    if (-not $reason) {
+        # Eco 0.14.3+: no <world>-log.db any more. A clean stop (Ctrl+C, /manage maintenance, daily restart) always logs "Shutdown finished".
+        $lastLog = Get-NewestEcoLog
+        if ($lastLog -and -not (Select-String -LiteralPath $lastLog.FullName -SimpleMatch 'Shutdown finished' -Quiet -ErrorAction SilentlyContinue)) {
+            $reason = "server did not stop cleanly ($($lastLog.Name) has no 'Shutdown finished')"
+        }
     }
     if (-not $reason -and (Test-Path $MaintConfig)) {
         $hour = [int]((Get-Content $MaintConfig -Raw | ConvertFrom-Json).AutoShutdownHour)

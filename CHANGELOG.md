@@ -2,6 +2,9 @@
 
 Newest first. The full history of each mod is in the README of its folder and on its mod.io page.
 
+## 2026-12-09
+- **Eco Server Watchdog 1.2.0** – crash detection for Eco 0.14.3: the `<world>-log.db` file that 1.1.0 relied on no longer exists (statistics moved to SQLite), so the watchdog now checks the newest server log for "Shutdown finished". Update the watchdog when you update to Eco 0.14.3.
+
 ## 2026-12-08
 - **Eco 0.14.3:** all mods compiled against `Eco.ReferenceAssemblies` 0.14.3-beta-release-1129 without errors (add-ons together with their base mods).
 - **Artist Bonus 1.1.0** – no longer needed on Eco 0.14.3 (vanilla culture now handles paintings). The PictureFrame override is removed because it would undo the 14.3 rules; the mod does nothing now. Please uninstall it and delete `Mods/UserCode/Items/PictureFrame.override.cs`.

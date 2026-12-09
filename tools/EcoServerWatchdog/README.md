@@ -1,4 +1,4 @@
-# Eco Server Watchdog 1.1.0 (Windows)
+# Eco Server Watchdog 1.2.0 (Windows)
 
 Keeps your dedicated Eco server online without you watching it:
 - starts the server after a **Windows reboot** (power cut, Windows Update),
@@ -72,6 +72,10 @@ Tested on Windows 11 with Eco 0.14.2.1 (dedicated server from Steam). PowerShell
 - Everything is plain text: read the scripts before you run them.
 
 ## Changelog
+- 1.2.0 (09-12-2026): **crash detection for Eco 0.14.3.** Eco 0.14.3 stores its statistics in SQLite, so the file
+  `Storage/<world>-log.db` that 1.1.0 looked for no longer exists and a crash was not noticed. The watchdog now also
+  checks the newest `Logs/log_*.log`: a clean stop always ends with "Shutdown finished"; if that line is missing the
+  server is started again. Works on 0.14.2 and earlier as before. **Update to 1.2.0 when you update to Eco 0.14.3.**
 - 1.1.0 (20-11-2026): automatic rollback of `Mods/UserCode` `.cs` files after a failed start (keeps a last-good copy
   after every complete start; at most once per 6 hours; copy of what it replaced in `rollback-<date>\`).
   `CRASHLOOP-FIXED.txt` clears a crash loop without deleting files by hand. Reason: a mod with a duplicate chat

@@ -41,7 +41,7 @@ A **living, never ending Eco world** (NL/ENG). Never wiped, no meteor, **your bu
 | [TasteBuds Cleanup](mods/TasteBudsCleanup/) | 1.0.0 | [mod.io](https://mod.io/g/eco/m/tastebuds-cleanup) | – |
 | [Work Order Needs](mods/WorkOrderNeeds/) | 1.1.0 | [mod.io](https://mod.io/g/eco/m/work-order-needs) | optional: Shopping List by bushusuper |
 
-**Tool:** [Eco Server Watchdog (Windows)](tools/EcoServerWatchdog/) 1.1.0 ([mod.io](https://mod.io/g/eco/m/eco-server-watchdog-windows)): PowerShell scripts that restart a Windows Eco server after a crash or power cut and roll back a broken mod update.
+**Tool:** [Eco Server Watchdog (Windows)](tools/EcoServerWatchdog/) 1.2.0 ([mod.io](https://mod.io/g/eco/m/eco-server-watchdog-windows)): PowerShell scripts that restart a Windows Eco server after a crash or power cut and roll back a broken mod update.
 
 Changes per version: [CHANGELOG.md](CHANGELOG.md) and the README in each mod folder.
 
