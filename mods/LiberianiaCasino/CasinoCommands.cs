@@ -31,8 +31,8 @@ namespace LiberianiaCasino
         public static void Help(User user) => Panel(user, "Liberiania Casino", new StringBuilder()
             .AppendLine("<b>Type /casinos for the menu.</b> Commands for typing:")
             .AppendLine("/casino lotteries · /casino lottery <name> · /casino buy <lottery>, <tickets>")
-            .AppendLine("/casino open <name>, <your bank account (empty = new)> · /casino account <casino>, <bank account>")
-            .AppendLine("/casino startlottery <casino>, <lottery name>, <ticket price>, <casino share %>, <when: 24 | 20:00 | sat 20:00>, <prizes e.g. 70/20/10>")
+            .AppendLine("/casino open <name>, <your bank account (empty = new)> · /casino account <casino>, <bank account> · /casino profit <casino>, <account for your share>")
+            .AppendLine("/casino startlottery <casino>, <lottery name>, <ticket price>, <owner share %>, <when: 24 | 20:00 | sat 20:00>, <prizes e.g. 70/20/10>")
             .AppendLine("/casino booth <lottery> (stand next to your sign) · /casino books <casino> · /casino payowed <casino>")
             .AppendLine("/casino closelottery <lottery> (refunds the tickets) · /casino close <casino> · /casino tax")
             .ToString());
@@ -60,7 +60,7 @@ namespace LiberianiaCasino
         [ChatSubCommand("Casino", "Opens a casino: /casino open <name>, <bank account you manage (empty = a new one)>, <currency (optional)>", ChatAuthorizationLevel.User)]
         public static void Open(User user, string name, string account = "", string currency = "") => Say(user, LiberianiaCasino.Casinos.OpenCasino(user, name, currency, account));
 
-        [ChatSubCommand("Casino", "Starts a lottery: /casino startlottery <casino>, <name>, <ticket price>, <casino share %>, <when: 24 or 20:00 or sat 20:00>, <prizes 70/20/10>", ChatAuthorizationLevel.User)]
+        [ChatSubCommand("Casino", "Starts a lottery: /casino startlottery <casino>, <name>, <ticket price>, <owner share %>, <when: 24 or 20:00 or sat 20:00>, <prizes 70/20/10>", ChatAuthorizationLevel.User)]
         public static void StartLottery(User user, string casino, string name, string price, string share, string when, string prizes = "100")
         {
             var split = LiberianiaCasino.Casinos.ParseSplit(prizes);
@@ -69,6 +69,9 @@ namespace LiberianiaCasino
             if (w == null) { Say(user, "When: hours between draws (24), a time (20:00) or days and a time (sat 20:00, mon,thu 19:30)."); return; }
             Say(user, LiberianiaCasino.Casinos.StartLottery(user, LiberianiaCasino.Casinos.FindCasino(casino), name, Num(price), Num(share), w, split));
         }
+
+        [ChatSubCommand("Casino", "Where your share (profit) goes after each draw: /casino profit <casino>, <account (empty = stays in the casino)>", ChatAuthorizationLevel.User)]
+        public static void Profit(User user, string casino, string account = "") => Say(user, LiberianiaCasino.Casinos.SetProfitAccount(user, LiberianiaCasino.Casinos.FindCasino(casino), account));
 
         [ChatSubCommand("Casino", "Uses another bank account you manage for your casino: /casino account <casino>, <account name>", ChatAuthorizationLevel.User)]
         public static void Account(User user, string casino, string account) => Say(user, LiberianiaCasino.Casinos.ChangeAccount(user, LiberianiaCasino.Casinos.FindCasino(casino), account));

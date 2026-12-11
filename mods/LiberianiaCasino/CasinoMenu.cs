@@ -102,9 +102,10 @@ namespace LiberianiaCasino
                     var name = await Ask(p, "Name of your casino (3 to 40 characters)");
                     if (name == null) continue;
                     var accounts = Casinos.UsableAccounts(user);
-                    var aopts = accounts.Select(a => "Use my account \"" + a.Name + "\"").ToList();
+                    var companies = CompanyLink.All();
+                    var aopts = accounts.Select(a => companies.FirstOrDefault(x => x.AccountId == a.Id) is CompanyLink.CompanyInfo co ? "🏭 For company " + co.Name + " (its account; its board runs the casino)" : "Use my account \"" + a.Name + "\"").ToList();
                     aopts.Add("Make a new account \"" + name + " (casino)\""); aopts.Add("Cancel");
-                    int ai = await Pick(p, "Which bank account does the casino use?\nTicket money goes in and prizes are paid from it. You can use an account you already manage (for example the account of your company), or make a new one.", aopts);
+                    int ai = await Pick(p, "Which bank account does the casino use?\nTicket money goes in and prizes are paid from it. Choose a company you are on the board of: the casino then belongs to that company, its whole board runs it and your share is company profit (shared by the company's wages and payouts). Or use your own account, or make a new one.", aopts);
                     if (ai < 0 || ai == aopts.Count - 1) continue;
                     string accountName = ai < accounts.Count ? accounts[ai].Name : "";
                     int go = await Pick(p, "Open casino \"" + name + "\" with " + (accountName == "" ? "a new account" : "account \"" + accountName + "\"") + "?\nTown laws can forbid casinos or ask for a licence.", new List<string> { "Yes, open it", "No" });
@@ -122,7 +123,7 @@ namespace LiberianiaCasino
                 List<Lottery> lotteries;
                 lock (CasinoPlugin.Lock) lotteries = CasinoPlugin.Data.Lotteries.Where(l => l.CasinoId == c.Id && !l.Closed).ToList();
                 var opts = lotteries.Select(l => "🎟️ " + l.Name).ToList();
-                opts.AddRange(new[] { "➕ Start a lottery", "📒 Books", "💰 Pay owed prizes", "🏦 Use another bank account", "Close this casino", "Back" });
+                opts.AddRange(new[] { "➕ Start a lottery", "📒 Books", "💰 Pay owed prizes", "💸 Where my profit goes", "🏦 Use another bank account", "Close this casino", "Back" });
                 int i = await Pick(p, Casinos.CasinoBooks(c), opts);
                 if (i < 0 || i == opts.Count - 1) return;
                 if (i < lotteries.Count) { await OwnerLotteryScreen(p, user, lotteries[i]); continue; }
@@ -133,6 +134,20 @@ namespace LiberianiaCasino
                     case 2: await Show(p, Casinos.PayOwed(user, c)); break;
                     case 3:
                         {
+                            var own = new List<string>();
+                            try { own.Add(user.BankAccount.Name); } catch { }
+                            foreach (var a in Casinos.UsableAccounts(user)) if (!own.Contains(a.Name)) own.Add(a.Name);
+                            var popts = new List<string> { "Keep it in the casino account" };
+                            var cos = CompanyLink.All();
+                            popts.AddRange(own.Select(n => cos.FirstOrDefault(x => Casinos.AccountIdByName(n) == x.AccountId) is CompanyLink.CompanyInfo co ? "Pay it to company " + co.Name : "Pay it to \"" + n + "\""));
+                            popts.Add("Cancel");
+                            int pi = await Pick(p, "Your share of each draw is your profit (the % you set per lottery, 0% is fine too).\nWhere should it go after each draw? Money needed for running lotteries always stays in the casino.", popts);
+                            if (pi == 0) await Show(p, Casinos.SetProfitAccount(user, c, ""));
+                            else if (pi > 0 && pi <= own.Count) await Show(p, Casinos.SetProfitAccount(user, c, own[pi - 1]));
+                            break;
+                        }
+                    case 4:
+                        {
                             var accounts = Casinos.UsableAccounts(user);
                             if (accounts.Count == 0) { await Show(p, "You manage no other bank account that can be used. Make one in the bank (Economy → Bank accounts) first."); break; }
                             var aopts = accounts.Select(a => a.Name).ToList(); aopts.Add("Cancel");
@@ -140,7 +155,7 @@ namespace LiberianiaCasino
                             if (ai >= 0 && ai < accounts.Count) await Show(p, Casinos.ChangeAccount(user, c, accounts[ai].Name));
                             break;
                         }
-                    case 4:
+                    case 5:
                         if (await Pick(p, "Close " + c.Name + "? Its bank account stays as a normal account.", new List<string> { "Yes, close", "No" }) == 0) { await Show(p, Casinos.CloseCasino(user, c)); return; }
                         break;
                 }
@@ -163,7 +178,7 @@ namespace LiberianiaCasino
             var v = await Values(p, 10, Math.Min(10, CasinoPlugin.Settings.MaxCasinoCutPercent), new LotterySchedule { AtTime = "20:00" }, new List<double> { 100 });
             if (v == null) return;
             var s = v.Value;
-            int go = await Pick(p, "Start " + name + "?\nTicket " + Casinos.Money(s.price) + ", the casino keeps " + Casinos.Money(s.cut) + "%, draw " + s.when.Describe() + ", prizes " + string.Join("/", s.split.Select(Casinos.Money)) + "%.", new List<string> { "Yes, start", "No" });
+            int go = await Pick(p, "Start " + name + "?\nTicket " + Casinos.Money(s.price) + ", your share (profit) " + Casinos.Money(s.cut) + "%, draw " + s.when.Describe() + ", prizes " + string.Join("/", s.split.Select(Casinos.Money)) + "%.", new List<string> { "Yes, start", "No" });
             if (go == 0) await Show(p, Casinos.StartLottery(user, c, name, s.price, s.cut, s.when, s.split));
         }
 
@@ -171,7 +186,7 @@ namespace LiberianiaCasino
         {
             var S = CasinoPlugin.Settings;
             var price = await AskNumber(p, "Ticket price (" + Casinos.Money(S.MinTicketPrice) + " to " + Casinos.Money(S.MaxTicketPrice) + ")", price0); if (price == null) return null;
-            var cut = await AskNumber(p, "Share the casino keeps, in % of the pot (0 to " + Casinos.Money(S.MaxCasinoCutPercent) + ")", cut0); if (cut == null) return null;
+            var cut = await AskNumber(p, "Your share as owner (your profit), in % of each round's ticket money. 0 is fine too (0 to " + Casinos.Money(S.MaxCasinoCutPercent) + ")", cut0); if (cut == null) return null;
             int h = await Pick(p, "When is the draw? (server time, the same as the time in Discord for players in the Netherlands)", new List<string> { "Every day at a set time", "On certain days at a set time", "Every number of hours" });
             LotterySchedule when;
             if (h == 0 || h == 1)

@@ -1,4 +1,4 @@
-// Liberiania Casino 0.2.0 - casinos run by players, lotteries with set draw times, own bank accounts, and gambling tax through Eco laws.
+// Liberiania Casino 0.3.0 - casinos run by players or companies (Liberiania Companies), owner's share as profit, lotteries with set draw times, own bank accounts, and gambling tax through Eco laws.
 // Money only moves as ordinary Eco transfers between the player's account, the casino's account and a government account.
 // Every step also passes Eco's law system (actions OpenCasino, BuyLotteryTickets, WinGamblingPrize, CasinoLotteryResult), so towns can ban or tax gambling with laws.
 // Removing the mod leaves normal bank accounts behind and nothing else.
@@ -79,6 +79,9 @@ namespace LiberianiaCasino
         /// <summary>Set when the casino could not pay a prize: no new tickets until the debt is paid.</summary>
         public string Suspended { get; set; } = "";
         public List<OwedPrize> Owed { get; set; } = new List<OwedPrize>();
+        /// <summary>Where the owner's share goes after each draw: 0 = it stays in the casino account; otherwise this account (for example the owner's own).</summary>
+        public int ProfitAccountId { get; set; }
+        public double TotalProfit { get; set; }
         public List<string> Log { get; set; } = new List<string>();
         public double TotalStakes { get; set; }
         public double TotalPrizes { get; set; }
@@ -133,7 +136,7 @@ namespace LiberianiaCasino
     // ------------------------------------------------------------------ plugin
     public class CasinoPlugin : IModKitPlugin, IInitializablePlugin
     {
-        public const string Version = "0.2.0";
+        public const string Version = "0.3.0";
         public static CasinoPlugin Obj;
         public static CasinoSettings Settings = new CasinoSettings().Fill();
         public static CasinoData Data = new CasinoData();
@@ -234,8 +237,17 @@ namespace LiberianiaCasino
         public static Casino CasinoById(int id) => D.Casinos.FirstOrDefault(c => c.Id == id && !c.Closed);
         public static Casino FindCasino(string name) => D.Casinos.FirstOrDefault(c => !c.Closed && string.Equals(c.Name, (name ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
         public static Lottery FindLottery(string name) => D.Lotteries.FirstOrDefault(l => !l.Closed && string.Equals(l.Name, (name ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
-        public static IEnumerable<Casino> OwnedBy(User u) => D.Casinos.Where(c => !c.Closed && string.Equals(c.Owner, u.Name, StringComparison.OrdinalIgnoreCase));
-        public static bool IsOwner(Casino c, User u) => u != null && (u.IsAdmin || string.Equals(c.Owner, u.Name, StringComparison.OrdinalIgnoreCase));
+        /// <summary>Casinos the player runs: their own, and those of companies where they sit on the board (Liberiania Companies).</summary>
+        public static IEnumerable<Casino> OwnedBy(User u)
+        {
+            var companies = CompanyLink.All();
+            return D.Casinos.Where(c => !c.Closed && (string.Equals(c.Owner, u.Name, StringComparison.OrdinalIgnoreCase) ||
+                                                      CompanyLink.OnBoard(companies.FirstOrDefault(x => x.AccountId == c.AccountId), u.Name))).ToList();
+        }
+        public static bool IsOwner(Casino c, User u) => u != null && (u.IsAdmin || string.Equals(c.Owner, u.Name, StringComparison.OrdinalIgnoreCase) || CompanyLink.OnBoard(CompanyLink.ByAccount(c.AccountId), u.Name));
+        /// <summary>The company that runs the casino (its account is the company's account), or null.</summary>
+        public static CompanyLink.CompanyInfo CompanyOf(Casino c) => c == null ? null : CompanyLink.ByAccount(c.AccountId);
+        public static string RunBy(Casino c) { var co = CompanyOf(c); return co != null ? "company " + co.Name : c?.Owner ?? "?"; }
         public static BankAccount Account(Casino c) { try { return BankAccountManager.Obj.GetBankAccount(c.AccountId); } catch { return null; } }
         public static Currency Cur(string name) => CurrencyManager.Currencies.FirstOrDefault(x => string.Equals(x.Name, (name ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
         public static User UserByName(string name) { try { return UserManager.FindUserByName((name ?? "").Trim()); } catch { return null; } }
@@ -368,6 +380,7 @@ namespace LiberianiaCasino
             catch { return new List<BankAccount>(); }
         }
 
+        public static int AccountIdByName(string name) => AccountByName(name)?.Id ?? 0;
         static BankAccount AccountByName(string name) { try { return BankAccountManager.Obj.Registrar.GetByName((name ?? "").Trim()); } catch { return null; } }
 
         /// <summary>Uses an existing account the player manages (for example a company account), or makes a new one when accountName is empty.</summary>
@@ -380,7 +393,7 @@ namespace LiberianiaCasino
             {
                 if (name.Length < 3 || name.Length > 40) return "The name must be 3 to 40 characters long.";
                 if (FindCasino(name) != null) return "That name is taken.";
-                if (!user.IsAdmin && S.MaxCasinosPerPlayer > 0 && OwnedBy(user).Count() >= S.MaxCasinosPerPlayer) return "You already run the maximum number of casinos (" + S.MaxCasinosPerPlayer + ").";
+                if (!user.IsAdmin && S.MaxCasinosPerPlayer > 0 && D.Casinos.Count(x => !x.Closed && string.Equals(x.Owner, user.Name, StringComparison.OrdinalIgnoreCase)) >= S.MaxCasinosPerPlayer) return "You already run the maximum number of casinos (" + S.MaxCasinosPerPlayer + ").";
                 cur = string.IsNullOrWhiteSpace(currencyName) ? CurrencyManager.Currencies.FirstOrDefault(x => !x.IsPlayerCredit) : Cur(currencyName);
                 if (cur == null) return "Unknown currency.";
             }
@@ -414,6 +427,51 @@ namespace LiberianiaCasino
         }
 
         /// <summary>Moves the casino to another account the owner manages. Only when nothing is waiting: no pot, no debts, no tax kept aside.</summary>
+        /// <summary>Where the owner's share (profit) goes after each draw. Empty = keep it in the casino account.</summary>
+        public static string SetProfitAccount(User user, Casino c, string accountName)
+        {
+            lock (CasinoPlugin.Lock)
+            {
+                if (c == null) return "Casino not found.";
+                if (!IsOwner(c, user)) return "Only the owner can do this.";
+                if (string.IsNullOrWhiteSpace(accountName)) { c.ProfitAccountId = 0; LogLine(c, "profit stays in the casino account"); }
+                else
+                {
+                    var a = AccountByName(accountName);
+                    if (a == null) return "Bank account not found.";
+                    bool mine = a == user.BankAccount; try { mine = mine || a.DualPermissions.ManagerSet.HasUser(user); } catch { }
+                    if (!mine || a is GovernmentBankAccount) return "Choose your own account or an account you manage (not a government account).";
+                    c.ProfitAccountId = a.Id;
+                    LogLine(c, "profit now goes to " + a.Name);
+                }
+            }
+            CasinoPlugin.SaveData();
+            return c.ProfitAccountId == 0 ? "Your share stays in the casino account." : "After each draw your share is paid to \"" + accountName.Trim() + "\".";
+        }
+
+        public static string ProfitAccountName(Casino c) { if (c.ProfitAccountId == 0) return ""; try { return BankAccountManager.Obj.GetBankAccount(c.ProfitAccountId)?.Name ?? ""; } catch { return ""; } }
+
+        /// <summary>Pays the owner's share of a draw to the profit account, but only what the casino can spare: running pots, debts and tax kept aside stay.</summary>
+        static void PayProfit(Casino c, Currency cur, double share, string why)
+        {
+            if (c.ProfitAccountId == 0 || share <= 0) return;
+            BankAccount to; try { to = BankAccountManager.Obj.GetBankAccount(c.ProfitAccountId); } catch { to = null; }
+            double spare;
+            lock (CasinoPlugin.Lock)
+            {
+                if (c.Owed.Count > 0) return;
+                double reserve = D.Lotteries.Where(x => x.CasinoId == c.Id && !x.Closed).Sum(x => x.Pot) + D.PendingByCasino.Where(p => p.CasinoId == c.Id).Sum(p => p.Amount);
+                spare = Math.Round(Math.Min(share, Balance(c) - reserve), 2);
+            }
+            if (to == null || spare <= 0) return;
+            var err = Pay(Account(c), to, cur, spare, "Owner's share: " + why, null);
+            lock (CasinoPlugin.Lock)
+            {
+                if (err == null) { c.TotalProfit += spare; LogLine(c, "paid " + Money(spare) + " owner's share to " + to.Name); }
+                else LogLine(c, "owner's share stays in the casino account (" + err + ")");
+            }
+        }
+
         public static string ChangeAccount(User user, Casino c, string accountName)
         {
             lock (CasinoPlugin.Lock)
@@ -452,7 +510,7 @@ namespace LiberianiaCasino
         public static string CheckLottery(double price, double cut, LotterySchedule when, List<double> split)
         {
             if (price < S.MinTicketPrice || price > S.MaxTicketPrice) return "Ticket price must be " + Money(S.MinTicketPrice) + " to " + Money(S.MaxTicketPrice) + ".";
-            if (cut < 0 || cut > S.MaxCasinoCutPercent) return "The casino's share must be 0 to " + Money(S.MaxCasinoCutPercent) + "%.";
+            if (cut < 0 || cut > S.MaxCasinoCutPercent) return "The owner's share must be 0 to " + Money(S.MaxCasinoCutPercent) + "%.";
             if (when == null) return "When is the draw?";
             if (when.Fixed)
             {
@@ -491,7 +549,7 @@ namespace LiberianiaCasino
                 var l = new Lottery { Id = D.NextId++, CasinoId = c.Id, Name = name, TicketPrice = price, CasinoCutPercent = cut, Split = split.ToList() };
                 Apply(l, when);
                 D.Lotteries.Add(l);
-                LogLine(c, "started lottery " + name + ": ticket " + Money(price) + ", casino share " + Money(cut) + "%, draw " + when.Describe() + ", prizes " + string.Join("/", split.Select(Money)) + "%");
+                LogLine(c, "started lottery " + name + ": ticket " + Money(price) + ", owner's share " + Money(cut) + "%, draw " + when.Describe() + ", prizes " + string.Join("/", split.Select(Money)) + "%");
             }
             CasinoPlugin.SaveData();
             return "Lottery " + name + " started. First draw " + DrawTimeText(FindLottery(name)) + ". Tip: stand next to a sign of yours and add it as a booth; it shows the jackpot and players buy tickets there.";
@@ -641,7 +699,11 @@ namespace LiberianiaCasino
             lock (CasinoPlugin.Lock)
             {
                 PayTax(c, cur, casinoTax.FromCasino, l.Name + " round " + round);
-                string text = Now + " round " + round + ": " + d.Winners.Count + " winner(s), pot " + Money(d.Pot) + ", casino " + Money(d.CasinoCut) + (d.RollOver > 0 ? ", rollover " + Money(d.RollOver) : "") + ". " + string.Join("; ", lines);
+            }
+            PayProfit(c, cur, d.CasinoCut - casinoTax.FromCasino, l.Name + " round " + round);
+            lock (CasinoPlugin.Lock)
+            {
+                string text = Now + " round " + round + ": " + d.Winners.Count + " winner(s), pot " + Money(d.Pot) + ", owner's share " + Money(d.CasinoCut) + (d.RollOver > 0 ? ", rollover " + Money(d.RollOver) : "") + ". " + string.Join("; ", lines);
                 l.History.Add(text); if (l.History.Count > 10) l.History.RemoveRange(0, l.History.Count - 10);
                 LogLine(c, "draw " + l.Name + ": " + text);
             }
@@ -780,8 +842,8 @@ namespace LiberianiaCasino
                 var c = CasinoById(l.CasinoId);
                 int total = l.Tickets.Values.Sum(); l.Tickets.TryGetValue(viewer?.Name ?? "", out var mine);
                 var sb = new StringBuilder();
-                sb.AppendLine("<b>" + l.Name + "</b> (casino " + (c?.Name ?? "?") + ", owner " + (c?.Owner ?? "?") + ")");
-                sb.AppendLine("Round " + l.Round + ". Pot " + Money(l.Pot) + " " + c?.Currency + "; the casino keeps " + Money(l.CasinoCutPercent) + "%, so the prizes are " + Money(Prizes(l)) + ".");
+                sb.AppendLine("<b>" + l.Name + "</b> (casino " + (c?.Name ?? "?") + ", run by " + RunBy(c) + ")");
+                sb.AppendLine("Round " + l.Round + ". Pot " + Money(l.Pot) + " " + c?.Currency + "; the owner keeps " + Money(l.CasinoCutPercent) + "% of this round's tickets, so the prizes are " + Money(Prizes(l)) + ".");
                 sb.AppendLine("Prizes: " + string.Join(", ", l.Split.Select((s, i) => "#" + (i + 1) + " " + Money(s) + "%")) + ". One prize per player.");
                 sb.AppendLine("Ticket " + Money(l.TicketPrice) + ". Sold this round: " + total + ". Yours: " + mine + (total > 0 && mine > 0 ? " (" + Money(100.0 * mine / total) + "% chance for the first prize)" : "") + ".");
                 sb.AppendLine("Draw " + LotterySchedule.Of(l).Describe() + ". Next draw: " + DrawTimeText(l) + ".");
@@ -799,8 +861,10 @@ namespace LiberianiaCasino
             lock (CasinoPlugin.Lock)
             {
                 var sb = new StringBuilder();
-                sb.AppendLine("<b>" + c.Name + "</b>, owner " + c.Owner + ", opened " + c.Created + ". Account balance " + Money(Balance(c)) + " " + c.Currency + ".");
+                sb.AppendLine("<b>" + c.Name + "</b>, run by " + RunBy(c) + (CompanyOf(c) != null ? " (its board runs the casino; opened by " + c.Owner + ")" : "") + ", opened " + c.Created + ". Account balance " + Money(Balance(c)) + " " + c.Currency + ".");
                 sb.AppendLine("Stakes in " + Money(c.TotalStakes) + ", prizes out " + Money(c.TotalPrizes) + ", gambling tax " + Money(c.TotalTax) + ".");
+                var pa = ProfitAccountName(c);
+                sb.AppendLine("Owner's profit: " + Money(c.TotalProfit) + " paid out. " + (pa == "" ? "Your share stays in the casino account (choose 💸 to have it paid to you)." : "Your share goes to \"" + pa + "\" after each draw."));
                 var pending = D.PendingByCasino.Where(p => p.CasinoId == c.Id).Sum(p => p.Amount);
                 if (pending > 0) sb.AppendLine("Tax kept aside (no tax account set yet): " + Money(pending) + ". Keep it in the account.");
                 double reserve = D.Lotteries.Where(l => l.CasinoId == c.Id && !l.Closed).Sum(l => l.Pot);
@@ -820,7 +884,7 @@ namespace LiberianiaCasino
             sb.AppendLine("• Open Casino: forbid casinos, or allow them only with a title (a casino licence).");
             sb.AppendLine("• Buy Lottery Tickets (Tickets, CurrencyAmount): forbid gambling, or tax every ticket.");
             sb.AppendLine("• Win Gambling Prize (Prize): tax prizes, for example 20% of every prize above 100.");
-            sb.AppendLine("• Casino Lottery Result (Stakes, Prizes, CasinoKeeps): tax what the casino keeps after each draw.");
+            sb.AppendLine("• Casino Lottery Result (Stakes, Prizes, CasinoKeeps): tax the owner's share after each draw.");
             sb.AppendLine("Tax from a law goes into the government account the law names, like every other tax in Eco.");
             var rules = S.TaxRules.Where(r => r.Enabled).ToList();
             if (rules.Count > 0)

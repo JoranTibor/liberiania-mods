@@ -43,12 +43,12 @@ namespace LiberianiaCasino
         [Eco, LocDescription("The money paid for the tickets.")] public float CurrencyAmount { get; set; }
     }
 
-    [Eco, LocCategory("Casino"), LocDescription("A lottery of a casino was drawn (Liberiania Casino). The citizen is the casino owner. Use it to tax what the casino keeps.")]
+    [Eco, LocCategory("Casino"), LocDescription("A lottery of a casino was drawn (Liberiania Casino). The citizen is the casino owner. Use it to tax the owner's share.")]
     public class CasinoLotteryResult : CasinoGameAction
     {
         [Eco, LocDescription("Ticket money of this round.")] public float Stakes { get; set; }
         [Eco, LocDescription("Prizes paid out this round.")] public float Prizes { get; set; }
-        [Eco, LocDescription("What the casino keeps from this round (its share).")] public float CasinoKeeps { get; set; }
+        [Eco, LocDescription("The owner's share of this round (profit).")] public float CasinoKeeps { get; set; }
     }
 
     [Eco, LocCategory("Casino"), LocDescription("A citizen won a prize at a casino (Liberiania Casino). The prize is before any gambling tax.")]
