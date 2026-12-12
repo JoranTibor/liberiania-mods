@@ -35,6 +35,15 @@
   input[type=range] { width:100%; accent-color:var(--accent); }
   table { border-collapse:collapse; width:100%; font-size:14px; } th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); } th { color:var(--soft); font-weight:500; }
   tr.pick { cursor:pointer; } tr.pick:hover td { background:rgba(127,127,127,.08); }
+  .controls { border-bottom:1px solid var(--line); padding-bottom:10px; margin-bottom:4px; }
+  .controls .sep { width:14px; }
+  input[type=date] { font:inherit; font-size:13px; padding:3px 6px; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:6px; color-scheme:light dark; }
+  .chead { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+  button.small { font-size:12px; padding:2px 8px; }
+  .chart { min-width:0; }
+  .own { border-top:1px solid var(--line); margin-top:18px; }
+  .picks { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:2px 14px; font-size:13px; margin:6px 0 4px; }
+  .picks label { cursor:pointer; }
 </style>
 </head>
 <body>
@@ -55,7 +64,79 @@
   function when(ms) { return new Date(ms).toLocaleString('en-GB', { day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }); }
   function indexAt(h, ms) { var best = -1; for (var i = 0; i < h.t.length; i++) { if (time(h.t[i]) <= ms) best = i; else break; } return best; }
 
-  // ---------- tiles, changes, charts ----------
+  // ---------- metrics ----------
+  // src h = hourly measurement by this mod (from installation on); d = per day from Eco's own statistics (from the start of the world)
+  // kind level = a state (last value counts); flow = an amount per day (values add up)
+  var METRICS = [
+    { key:'culture', src:'h', name:'Culture', dec:1, kind:'level', color:'#b8651b' },
+    { key:'players', src:'h', name:'Culture from citizens', dec:1, kind:'level', color:'#3b82c4' },
+    { key:'buildings', src:'h', name:'Culture from buildings and art', dec:1, kind:'level', color:'#8e5bbf' },
+    { key:'activity', src:'h', name:'Culture from activity', dec:1, kind:'level', color:'#2e9e73' },
+    { key:'budget', src:'h', name:'Border (plots)', dec:0, kind:'level', color:'#b8651b' },
+    { key:'claimed', src:'h', name:'Claimed land (plots)', dec:0, kind:'level', color:'#3b82c4' },
+    { key:'radius', src:'h', name:'Border radius (m)', dec:1, kind:'level', color:'#c2410c' },
+    { key:'dcitizens', src:'d', col:'citizens', name:'Citizens', dec:0, kind:'level', color:'#3b82c4' },
+    { key:'active', src:'h', name:'Active citizens', dec:0, kind:'level', color:'#2e9e73' },
+    { key:'joined', src:'d', name:'New citizens per day', dec:0, kind:'flow', color:'#2e9e73' },
+    { key:'left', src:'d', name:'Citizens leaving per day', dec:0, kind:'flow', color:'#c0392b' },
+    { key:'treasury', src:'h', name:'Treasury', dec:0, kind:'level', color:'#d4a017', money:true },
+    { key:'tax', src:'d', name:'Tax income per day', dec:0, kind:'flow', color:'#b8651b', money:true },
+    { key:'deeds', src:'h', name:'Deeds', dec:0, kind:'level', color:'#8e5bbf' },
+    { key:'built', src:'d', name:'Blocks built per day (inside the border)', dec:0, kind:'flow', color:'#8e5bbf' },
+    { key:'placed', src:'d', name:'Objects placed per day (inside the border)', dec:0, kind:'flow', color:'#3b82c4' }
+  ];
+  function metric(k) { return METRICS.filter(function (m) { return m.key === k; })[0]; }
+  function seriesFor(town, k, colorOverride, nameOverride) {
+    var m = metric(k), ts = [], vs = [];
+    if (m.src === 'h') { var h = town.history; if (h && h[k]) for (var i = 0; i < h.t.length; i++) if (h[k][i] != null) { ts.push(time(h.t[i])); vs.push(h[k][i]); } }
+    else { var d = town.daily; var col = m.col || k; if (d && d[col]) for (var j = 0; j < d.d.length; j++) { ts.push(new Date(d.d[j] + 'T00:00').getTime()); vs.push(d[col][j]); } }
+    var name = nameOverride || m.name; if (m.money && town.daily && town.daily.currency) name += ' (' + town.daily.currency + ')';
+    return { key:k, name:name, dec:m.dec, kind:m.kind, color:colorOverride || m.color, ts:ts, vs:vs, step: m.src === 'd' ? 864e5 : 36e5, bold: k === 'culture' || k === 'budget' };
+  }
+  function lastOf(a) { for (var i = a.length - 1; i >= 0; i--) if (a[i] != null) return i; return -1; }
+
+  // ---------- view settings (period, chart type), remembered in this browser ----------
+  var VIEW = store.get('townstats-view') || { period:'7', from:null, to:null, type:'auto' };
+  var redrawers = [];
+  function saveView() { store.set('townstats-view', VIEW); redrawers.forEach(function (f) { f(); }); }
+  function range(allSeries) {
+    var to = Date.now(), from;
+    allSeries.forEach(function (s) { if (s.ts.length) to = Math.max(to, s.ts[s.ts.length - 1]); });   // server clock may be ahead of this browser
+    if (VIEW.period === 'custom' && VIEW.from) { from = new Date(VIEW.from + 'T00:00').getTime(); if (VIEW.to) to = new Date(VIEW.to + 'T23:59').getTime(); }
+    else if (VIEW.period === 'all') { from = Infinity; allSeries.forEach(function (s) { if (s.ts.length) from = Math.min(from, s.ts[0]); }); if (from === Infinity) from = to - 7 * 864e5; }
+    else from = to - (+VIEW.period || 7) * 864e5;
+    return { from: from, to: Math.max(to, from + 36e5) };
+  }
+  function controls() {
+    var bar = el('div', 'bar controls');
+    bar.appendChild(el('span', 'sub', 'Period:'));
+    var btns = [];
+    [['2 days', '2'], ['7 days', '7'], ['30 days', '30'], ['90 days', '90'], ['Everything', 'all'], ['Choose…', 'custom']].forEach(function (p) {
+      var b = el('button', null, p[0]); b._p = p[1]; btns.push(b); bar.appendChild(b);
+      b.onclick = function () { VIEW.period = p[1]; if (p[1] === 'custom' && !VIEW.from) { VIEW.from = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10); VIEW.to = new Date().toISOString().slice(0, 10); } sync(); saveView(); };
+    });
+    var custom = el('span', 'custom'), f = el('input'), t = el('input');
+    f.type = t.type = 'date'; f.title = 'From'; t.title = 'To';
+    custom.appendChild(el('span', 'sub', 'from ')); custom.appendChild(f); custom.appendChild(el('span', 'sub', ' to ')); custom.appendChild(t);
+    f.onchange = t.onchange = function () { VIEW.period = 'custom'; VIEW.from = f.value || null; VIEW.to = t.value || null; sync(); saveView(); };
+    bar.appendChild(custom);
+    bar.appendChild(el('span', 'sep'));
+    bar.appendChild(el('span', 'sub', 'Graph:'));
+    var types = [];
+    [['Auto', 'auto', 'States as lines, amounts per day as bars'], ['Lines', 'line', ''], ['Bars', 'bar', '']].forEach(function (p) {
+      var b = el('button', null, p[0]); b._t = p[1]; if (p[2]) b.title = p[2]; types.push(b); bar.appendChild(b);
+      b.onclick = function () { VIEW.type = p[1]; sync(); saveView(); };
+    });
+    function sync() {
+      btns.forEach(function (b) { b.classList.toggle('on', b._p === VIEW.period); });
+      types.forEach(function (b) { b.classList.toggle('on', b._t === VIEW.type); });
+      custom.style.display = VIEW.period === 'custom' ? '' : 'none'; f.value = VIEW.from || ''; t.value = VIEW.to || '';
+    }
+    sync();
+    return bar;
+  }
+
+  // ---------- tiles and latest changes ----------
   function delta(now, before, dec, label) {
     var d = now - before, s = el('span', 'd');
     if (Math.abs(d) < Math.pow(10, -(dec || 0)) / 2) { s.className = 'd same'; s.textContent = 'no change ' + label; }
@@ -63,56 +144,134 @@
     return s;
   }
   function tile(h, key, label, unit, dec, seen) {
-    var t = el('div', 'tile'), n = h[key].length - 1, now = h[key][n], ms = time(h.t[n]);
+    var n = lastOf(h[key] || []); if (n < 0) return null;
+    var t = el('div', 'tile'), now = h[key][n], ms = time(h.t[n]);
     t.appendChild(el('div', 'label', label));
     var v = el('div', 'value', fmt(now, dec)); if (unit) v.appendChild(el('small', null, ' ' + unit)); t.appendChild(v);
     if (seen && seen[key] != null && seen.t !== h.t[n]) t.appendChild(delta(now, seen[key], dec, 'since your last visit'));
     var i24 = indexAt(h, ms - 864e5), i7 = indexAt(h, ms - 7 * 864e5);
-    if (i24 >= 0) t.appendChild(delta(now, h[key][i24], dec, 'in 24 hours'));
-    if (i7 >= 0) t.appendChild(delta(now, h[key][i7], dec, 'in 7 days')); else if (n > 0) t.appendChild(delta(now, h[key][0], dec, 'since ' + when(time(h.t[0]))));
+    if (i24 >= 0 && h[key][i24] != null) t.appendChild(delta(now, h[key][i24], dec, 'in 24 hours'));
+    if (i7 >= 0 && h[key][i7] != null) t.appendChild(delta(now, h[key][i7], dec, 'in 7 days'));
+    else { var f = 0; while (f < n && h[key][f] == null) f++; if (f < n) t.appendChild(delta(now, h[key][f], dec, 'since ' + when(time(h.t[f])))); }
     return t;
   }
   function changes(h, max) {
     var out = [];
     for (var i = h.t.length - 1; i > 0 && out.length < max; i--) {
       var parts = [];
-      [['culture', 'culture', 1, 0.5, ''], ['budget', 'border', 0, 1, ' plots'], ['claimed', 'claimed land', 0, 1, ' plots']].forEach(function (p) {
+      [['culture', 'culture', 1, 0.5, ''], ['budget', 'border', 0, 1, ' plots'], ['claimed', 'claimed land', 0, 1, ' plots'], ['citizens', 'citizens', 0, 1, '']].forEach(function (p) {
+        if (!h[p[0]] || h[p[0]][i] == null || h[p[0]][i - 1] == null) return;
         var d = h[p[0]][i] - h[p[0]][i - 1]; if (Math.abs(d) >= p[3]) parts.push(p[1] + ' ' + fmt(h[p[0]][i - 1], p[2]) + ' → ' + fmt(h[p[0]][i], p[2]) + p[4] + ' (' + (d > 0 ? '+' : '') + fmt(d, p[2]) + ')');
       });
       if (parts.length) out.push(when(time(h.t[i])) + ': ' + parts.join('; '));
     }
     return out;
   }
-  function chart(canvas, readout, h, series, from) {
+
+  // ---------- charts (lines and/or bars, with a period) ----------
+  function bucketSize(span, series) {
+    var b = span <= 3 * 864e5 ? 36e5 : span <= 120 * 864e5 ? 864e5 : 7 * 864e5;
+    series.forEach(function (s) { b = Math.max(b, s.step); });
+    return b;
+  }
+  function dayStart(ms, size) { if (size < 864e5) return Math.floor(ms / size) * size; var d = new Date(ms); d.setHours(0, 0, 0, 0); if (size > 864e5) { var wd = (d.getDay() + 6) % 7; d.setDate(d.getDate() - wd); } return d.getTime(); }
+  function buckets(s, r, size) {   // [{t, v}] per bucket: last value (state) or sum (amount)
+    var map = new Map();
+    for (var i = 0; i < s.ts.length; i++) {
+      if (s.ts[i] < r.from - size || s.ts[i] > r.to) continue;
+      var b = dayStart(s.ts[i], size); if (b + size < r.from) continue;
+      if (s.kind === 'flow') map.set(b, (map.get(b) || 0) + s.vs[i]); else map.set(b, s.vs[i]);
+    }
+    var out = []; map.forEach(function (v, t) { out.push({ t: t, v: v }); }); out.sort(function (a, b) { return a.t - b.t; });
+    return out;
+  }
+  function chartBlock(title, makeSeries, note) {
+    var box = el('div', 'chart');
+    var head = el('div', 'chead'); head.appendChild(el('h3', null, title));
+    var csv = el('button', 'small', '⬇ CSV'); csv.title = 'Download the values shown in this graph'; head.appendChild(csv);
+    box.appendChild(head);
+    var leg = el('div', 'legend'), canvas = el('canvas'), readout = el('div', 'readout');
+    box.appendChild(leg); box.appendChild(canvas); box.appendChild(readout);
+    if (note) box.appendChild(el('div', 'note', note));
+    var current = [];
+    function redraw() {
+      var series = makeSeries().filter(function (s) { return s.ts.length; });
+      current = series;
+      leg.innerHTML = ''; series.forEach(function (s) { var x = el('span'), i = el('i'); i.style.background = s.color; x.appendChild(i); x.appendChild(document.createTextNode(s.name)); leg.appendChild(x); });
+      if (!series.length) { canvas.style.display = 'none'; readout.textContent = 'No data yet for this graph.'; return; }
+      canvas.style.display = '';
+      drawChart(canvas, readout, series, range(series));
+    }
+    csv.onclick = function () {
+      var r = range(current), lines = ['time;series;value'];
+      current.forEach(function (s) { for (var i = 0; i < s.ts.length; i++) if (s.ts[i] >= r.from && s.ts[i] <= r.to) lines.push(new Date(s.ts[i]).toISOString().slice(0, 16).replace('T', ' ') + ';' + s.name + ';' + s.vs[i]); });
+      var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' })); a.download = title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+    };
+    redrawers.push(redraw); window.addEventListener('resize', redraw);
+    setTimeout(redraw, 0);
+    return box;
+  }
+  function drawChart(canvas, readout, series, r) {
     var css = getComputedStyle(document.documentElement), ink = css.getPropertyValue('--soft').trim(), line = css.getPropertyValue('--line').trim();
-    var start = from ? Math.max(0, indexAt(h, from)) : 0, ts = h.t.slice(start).map(time), n = ts.length;
-    function draw(hover) {
-      var w = canvas.clientWidth, H = 230, r = window.devicePixelRatio || 1;
-      canvas.width = w * r; canvas.height = H * r; canvas.style.height = H + 'px';
-      var c = canvas.getContext('2d'); c.scale(r, r); c.clearRect(0, 0, w, H);
-      if (!n) return;
-      var L = 52, R = 10, T = 10, B = 26, lo = Infinity, hi = -Infinity;
-      series.forEach(function (s) { for (var i = start; i < h[s.key].length; i++) { lo = Math.min(lo, h[s.key][i]); hi = Math.max(hi, h[s.key][i]); } });
-      var pad = (hi - lo) * 0.12 || Math.max(1, Math.abs(hi) * 0.05); lo -= pad; hi += pad; if (lo < 0 && lo + pad >= 0) lo = 0;
-      var t0 = ts[0], t1 = ts[n - 1] === t0 ? t0 + 1 : ts[n - 1];
+    var size = bucketSize(r.to - r.from, series);
+    var parts = series.map(function (s) {
+      var asBar = VIEW.type === 'bar' || (VIEW.type === 'auto' && s.kind === 'flow');
+      var pts = [];
+      if (asBar) pts = buckets(s, r, size);
+      else for (var i = 0; i < s.ts.length; i++) if (s.ts[i] >= r.from && s.ts[i] <= r.to) pts.push({ t: s.ts[i], v: s.vs[i] });
+      if (!asBar && s.kind === 'level') {   // carry the last known value into the period, so a line starts at the left edge
+        var prev = null; for (var j = 0; j < s.ts.length && s.ts[j] < r.from; j++) prev = s.vs[j];
+        if (prev != null && (!pts.length || pts[0].t > r.from)) pts.unshift({ t: r.from, v: prev });
+        // a state stays the same until the next measurement: draw a day-value on to today (not past the period)
+        if (pts.length && s.step >= 864e5) { var endT = Math.min(r.to, Date.now()); if (endT > pts[pts.length - 1].t) pts.push({ t: endT, v: pts[pts.length - 1].v }); }
+      }
+      return { s: s, bar: asBar, pts: pts };
+    });
+    var nBars = parts.filter(function (p) { return p.bar; }).length;
+    function draw(hoverT) {
+      var w = canvas.clientWidth, H = 230, dpr = window.devicePixelRatio || 1;
+      canvas.width = w * dpr; canvas.height = H * dpr; canvas.style.height = H + 'px';
+      var c = canvas.getContext('2d'); c.scale(dpr, dpr); c.clearRect(0, 0, w, H);
+      var L = 56, R = 10, T = 10, B = 26, lo = Infinity, hi = -Infinity;
+      parts.forEach(function (p) { p.pts.forEach(function (q) { lo = Math.min(lo, q.v); hi = Math.max(hi, q.v); }); if (p.bar) lo = Math.min(lo, 0); });
+      if (lo === Infinity) { lo = 0; hi = 1; }
+      var pad = (hi - lo) * 0.12 || Math.max(1, Math.abs(hi) * 0.05); hi += pad; if (lo !== 0) { lo -= pad; if (lo < 0 && lo + pad >= 0) lo = 0; }
+      var t0 = r.from, t1 = r.to;
       function X(t) { return L + (w - L - R) * (t - t0) / (t1 - t0); } function Y(v) { return T + (H - T - B) * (1 - (v - lo) / (hi - lo)); }
       c.font = '12px system-ui,Segoe UI,Arial'; c.fillStyle = ink; c.strokeStyle = line; c.lineWidth = 1;
       for (var g = 0; g <= 4; g++) { var v = lo + (hi - lo) * g / 4, y = Y(v); c.beginPath(); c.moveTo(L, y); c.lineTo(w - R, y); c.stroke(); c.textAlign = 'right'; c.fillText(fmt(v, hi - lo < 20 ? 1 : 0), L - 6, y + 4); }
       c.textAlign = 'center';
-      for (var k = 0; k <= 4; k++) { var tt = t0 + (t1 - t0) * k / 4; c.fillText(new Date(tt).toLocaleString('en-GB', t1 - t0 < 3 * 864e5 ? { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' } : { day:'numeric', month:'short' }), Math.min(w - 40, Math.max(L + 30, X(tt))), H - 8); }
-      series.forEach(function (s) {
-        c.strokeStyle = s.color; c.lineWidth = s.bold ? 2.4 : 1.6; c.beginPath();
-        for (var i = 0; i < n; i++) { var x = X(ts[i]), y = Y(h[s.key][start + i]); if (i) c.lineTo(x, y); else c.moveTo(x, y); }
-        c.stroke();
+      for (var k = 0; k <= 4; k++) { var tt = t0 + (t1 - t0) * k / 4; c.fillText(new Date(tt).toLocaleString('en-GB', t1 - t0 < 3 * 864e5 ? { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' } : t1 - t0 > 400 * 864e5 ? { month:'short', year:'numeric' } : { day:'numeric', month:'short' }), Math.min(w - 40, Math.max(L + 30, X(tt))), H - 8); }
+      var slot = (w - L - R) * size / (t1 - t0), bw = Math.max(1, slot * 0.8 / Math.max(1, nBars)), bi = 0;
+      parts.forEach(function (p) {
+        c.fillStyle = p.s.color; c.strokeStyle = p.s.color;
+        if (p.bar) {
+          var off = -slot * 0.4 + bi * bw; bi++;
+          p.pts.forEach(function (q) { var x = X(q.t) + slot / 2 + off, y0 = Y(Math.max(lo, 0)), y = Y(q.v); c.fillRect(x, Math.min(y, y0), Math.max(1, bw - (bw > 3 ? 1 : 0)), Math.abs(y0 - y) || 1); });
+        } else {
+          c.lineWidth = p.s.bold ? 2.4 : 1.6; c.beginPath();
+          p.pts.forEach(function (q, i) { var x = X(q.t), y = Y(q.v); if (i) c.lineTo(x, y); else c.moveTo(x, y); });
+          c.stroke();
+          if (p.pts.length === 1) { c.beginPath(); c.arc(X(p.pts[0].t), Y(p.pts[0].v), 3, 0, 7); c.fill(); }
+        }
       });
-      if (hover != null) { c.strokeStyle = ink; c.beginPath(); c.moveTo(X(ts[hover]), T); c.lineTo(X(ts[hover]), H - B); c.stroke(); }
-      canvas._x = function (px) { var t = t0 + (t1 - t0) * (px - L) / (w - L - R), best = 0; for (var i = 0; i < n; i++) if (Math.abs(ts[i] - t) < Math.abs(ts[best] - t)) best = i; return best; };
+      if (hoverT != null) { c.strokeStyle = ink; c.lineWidth = 1; c.beginPath(); c.moveTo(X(hoverT), T); c.lineTo(X(hoverT), H - B); c.stroke(); }
+      canvas._t = function (px) { return t0 + (t1 - t0) * (px - L) / (w - L - R); };
+    }
+    function valueAt(p, t) {
+      var best = null;
+      if (p.bar) { p.pts.forEach(function (q) { if (q.t <= t && t < q.t + size) best = q; }); }
+      else { p.pts.forEach(function (q) { if (q.t <= t) best = q; }); }
+      return best;
     }
     draw(null);
-    canvas.onmousemove = function (e) { if (!canvas._x) return; var i = canvas._x(e.offsetX); draw(i); readout.textContent = when(ts[i]) + ': ' + series.map(function (s) { return s.name + ' ' + fmt(h[s.key][start + i], s.dec); }).join(' · '); };
+    canvas.onmousemove = function (e) {
+      if (!canvas._t) return; var t = canvas._t(e.offsetX); draw(t);
+      var label = size >= 864e5 && nBars ? new Date(dayStart(t, size)).toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' }) + (size > 864e5 ? ' (week)' : '') : when(t);
+      readout.textContent = label + ': ' + parts.map(function (p) { var q = valueAt(p, t); return p.s.name + ' ' + (q ? fmt(q.v, p.s.dec) : '–'); }).join(' · ');
+    };
     canvas.onmouseleave = function () { draw(null); readout.textContent = 'Move over the graph to read the values.'; };
     readout.textContent = 'Move over the graph to read the values.';
-    return draw;
   }
   function legend(items) { var l = el('div', 'legend'); items.forEach(function (s) { var x = el('span'); var i = el('i'); i.style.background = s.color; x.appendChild(i); x.appendChild(document.createTextNode(s.name)); l.appendChild(x); }); return l; }
 
@@ -210,8 +369,12 @@
   }
 
   // ---------- pages ----------
+  var PALETTE = ['#b8651b', '#3b82c4', '#2e9e73', '#8e5bbf', '#c0392b', '#d4a017', '#0e7490', '#be185d'];
+  var STATS_NOTE = 'From the game\'s own statistics, back to the start of the world.';
+  var HOURLY_NOTE = 'Measured every hour by Town Stats, from the day it was installed (Eco does not keep a history of this).';
+
   function overview() {
-    var main = document.getElementById('main'); main.innerHTML = '';
+    var main = document.getElementById('main'); main.innerHTML = ''; redrawers = [];
     var card = el('div', 'card'); card.appendChild(el('h3', null, 'All settlements'));
     var tab = el('table'), head = el('tr');
     ['Settlement', 'Type', 'Citizens', 'Culture', 'Border (plots)', 'Claimed (plots)', 'Culture in 7 days'].forEach(function (x) { head.appendChild(el('th', null, x)); });
@@ -223,36 +386,67 @@
       tab.appendChild(tr);
     });
     card.appendChild(tab); main.appendChild(card);
+
+    var cmp = el('div', 'card'); cmp.appendChild(el('h3', null, 'Compare settlements'));
+    var row = el('div', 'bar'); row.appendChild(el('span', 'sub', 'What:'));
+    var sel = el('select'); METRICS.forEach(function (m) { var o = el('option', null, m.name); o.value = m.key; sel.appendChild(o); });
+    sel.value = store.get('townstats-compare') || 'culture';
+    row.appendChild(sel); cmp.appendChild(row); cmp.appendChild(controls());
+    cmp.appendChild(chartBlock('Settlements compared', function () {
+      return DATA.towns.map(function (t, i) { return seriesFor(t, sel.value, PALETTE[i % PALETTE.length], t.name); });
+    }));
+    sel.onchange = function () { store.set('townstats-compare', sel.value); redrawers.forEach(function (f) { f(); }); };
+    main.appendChild(cmp);
     main.appendChild(mapCard(null));
   }
   function last(a) { return a[a.length - 1]; }
 
   function townPage(town) {
-    var main = document.getElementById('main'); main.innerHTML = '';
+    var main = document.getElementById('main'); main.innerHTML = ''; redrawers = [];
     var h = town.history, card = el('div', 'card');
-    if (!h.t.length) { card.appendChild(el('div', 'note', 'No measurements yet for ' + town.name + '.')); main.appendChild(card); main.appendChild(mapCard(town)); return; }
+    if (!h.t.length && !town.daily) { card.appendChild(el('div', 'note', 'No measurements yet for ' + town.name + '.')); main.appendChild(card); main.appendChild(mapCard(town)); return; }
     var n = h.t.length - 1;
-    card.appendChild(el('h3', null, town.name + ' (' + town.type + '): ' + h.citizens[n] + ' citizens, ' + h.active[n] + ' active. Measured ' + when(time(h.t[n])) + '.'));
-    var seenKey = 'townstats-seen-' + town.name, seen = store.get(seenKey), tiles = el('div', 'tiles');
-    tiles.appendChild(tile(h, 'culture', 'Culture', '', 1, seen)); tiles.appendChild(tile(h, 'budget', 'Border (influence)', 'plots', 0, seen));
-    tiles.appendChild(tile(h, 'radius', 'Border radius', 'm', 1, seen)); tiles.appendChild(tile(h, 'claimed', 'Claimed land', 'plots', 0, seen));
-    card.appendChild(tiles);
-    store.set(seenKey, { t: h.t[n], culture: h.culture[n], budget: h.budget[n], radius: h.radius[n], claimed: h.claimed[n] });
-    var ch = changes(h, 8); card.appendChild(el('h3', null, 'Latest changes'));
-    if (!ch.length) card.appendChild(el('div', 'note', 'No changes measured yet.'));
-    else { var ul = el('ul', 'changes'); ch.forEach(function (x) { ul.appendChild(el('li', null, x)); }); card.appendChild(ul); }
-    var bar = el('div', 'bar'); bar.appendChild(el('span', 'sub', 'Period: ')); card.appendChild(bar);
-    var grid = el('div', 'grid2'), a = el('div'), b = el('div'); grid.appendChild(a); grid.appendChild(b); card.appendChild(grid);
-    var s1 = [{ key:'culture', name:'Culture', color:COLORS.culture, bold:true, dec:1 }, { key:'players', name:'from citizens', color:COLORS.players, dec:1 }, { key:'buildings', name:'from buildings and art', color:COLORS.buildings, dec:1 }, { key:'activity', name:'from activity', color:COLORS.activity, dec:1 }];
-    var s2 = [{ key:'budget', name:'Border (plots)', color:COLORS.budget, bold:true, dec:0 }, { key:'claimed', name:'Claimed land (plots)', color:COLORS.claimed, dec:0 }];
-    a.appendChild(el('h3', null, 'Culture and where it comes from')); a.appendChild(legend(s1)); var c1 = el('canvas'), r1 = el('div', 'readout'); a.appendChild(c1); a.appendChild(r1);
-    b.appendChild(el('h3', null, 'Border and claimed land')); b.appendChild(legend(s2)); var c2 = el('canvas'), r2 = el('div', 'readout'); b.appendChild(c2); b.appendChild(r2);
-    var nowMs = time(h.t[n]), periods = [['2 days', 2], ['7 days', 7], ['30 days', 30], ['Everything', 0]], buttons = [];
-    function show(days) { var from = days ? nowMs - days * 864e5 : 0; chart(c1, r1, h, s1, from); chart(c2, r2, h, s2, from); buttons.forEach(function (x) { x.classList.toggle('on', x._d === days); }); }
-    periods.forEach(function (p) { var x = el('button', null, p[0]); x._d = p[1]; x.onclick = function () { show(p[1]); }; buttons.push(x); bar.appendChild(x); });
+    if (n >= 0) {
+      card.appendChild(el('h3', null, town.name + ' (' + town.type + '): ' + h.citizens[n] + ' citizens, ' + h.active[n] + ' active. Measured ' + when(time(h.t[n])) + '.'));
+      var seenKey = 'townstats-seen-' + town.name, seen = store.get(seenKey), tiles = el('div', 'tiles');
+      var cur = town.daily && town.daily.currency ? town.daily.currency : '';
+      [tile(h, 'culture', 'Culture', '', 1, seen), tile(h, 'budget', 'Border (influence)', 'plots', 0, seen), tile(h, 'claimed', 'Claimed land', 'plots', 0, seen),
+       tile(h, 'citizens', 'Citizens', '', 0, seen), tile(h, 'treasury', 'Treasury', cur, 0, seen), tile(h, 'deeds', 'Deeds', '', 0, seen)].forEach(function (t) { if (t) tiles.appendChild(t); });
+      card.appendChild(tiles);
+      var mem = { t: h.t[n] }; ['culture', 'budget', 'claimed', 'citizens', 'treasury', 'deeds', 'radius'].forEach(function (k) { if (h[k]) mem[k] = h[k][n]; });
+      store.set(seenKey, mem);
+      var ch = changes(h, 8); card.appendChild(el('h3', null, 'Latest changes'));
+      if (!ch.length) card.appendChild(el('div', 'note', 'No changes measured yet.'));
+      else { var ul = el('ul', 'changes'); ch.forEach(function (x) { ul.appendChild(el('li', null, x)); }); card.appendChild(ul); }
+    }
     main.appendChild(card);
+
+    var graphs = el('div', 'card'); graphs.appendChild(controls());
+    var grid = el('div', 'grid2');
+    function S(keys) { return function () { return keys.map(function (k) { return seriesFor(town, k); }); }; }
+    grid.appendChild(chartBlock('Culture and where it comes from', S(['culture', 'players', 'buildings', 'activity']), HOURLY_NOTE));
+    grid.appendChild(chartBlock('Border and claimed land', S(['budget', 'claimed']), HOURLY_NOTE));
+    grid.appendChild(chartBlock('Citizens', S(['dcitizens', 'active']), 'Citizens: ' + STATS_NOTE + ' Active: measured every hour.'));
+    grid.appendChild(chartBlock('Citizens joining and leaving', S(['joined', 'left']), STATS_NOTE));
+    grid.appendChild(chartBlock('Tax income', S(['tax']), STATS_NOTE + ' Only taxes paid in the town\'s own currency.'));
+    grid.appendChild(chartBlock('Treasury', S(['treasury']), HOURLY_NOTE));
+    grid.appendChild(chartBlock('Building inside the border', S(['built', 'placed']), STATS_NOTE + ' Counted on today\'s border and claims.'));
+    grid.appendChild(chartBlock('Deeds', S(['deeds']), HOURLY_NOTE));
+    graphs.appendChild(grid);
+
+    // your own graph: any combination of measurements
+    var own = el('div', 'own'); own.appendChild(el('h3', null, 'Make your own graph'));
+    var picks = store.get('townstats-own') || ['culture', 'dcitizens'], boxes = el('div', 'picks');
+    METRICS.forEach(function (m) {
+      var lab = el('label'), cb = el('input'); cb.type = 'checkbox'; cb.checked = picks.indexOf(m.key) >= 0;
+      cb.onchange = function () { picks = METRICS.filter(function (x) { return boxes.querySelector('[data-k="' + x.key + '"]').checked; }).map(function (x) { return x.key; }); store.set('townstats-own', picks); redrawers.forEach(function (f) { f(); }); };
+      cb.setAttribute('data-k', m.key); lab.appendChild(cb); lab.appendChild(document.createTextNode(' ' + m.name)); boxes.appendChild(lab);
+    });
+    own.appendChild(boxes);
+    own.appendChild(chartBlock('Your graph', function () { return picks.map(function (k, i) { return seriesFor(town, k, PALETTE[i % PALETTE.length]); }); }, 'Tip: values with very different sizes share one axis; pick two or three that belong together.'));
+    graphs.appendChild(own);
+    main.appendChild(graphs);
     main.appendChild(mapCard(town));
-    setTimeout(function () { show(7); }, 0);
   }
 
   function pick(name) {

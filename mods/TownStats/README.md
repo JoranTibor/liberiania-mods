@@ -1,4 +1,4 @@
-# Town Stats 1.0.0-beta (Eco 0.14.3)
+# Town Stats 1.1.0-beta (Eco 0.14.3)
 
 History of every settlement on your Eco server, with its own page in the server's web menu (like GoodPrice does).
 Pick a town from the list and see how its culture, citizens, buildings, budget and claimed land change over time.
@@ -6,13 +6,24 @@ A map with a time slider replays how the land was claimed. Server-side only (Use
 
 What you get
 - Web menu entry **Town stats** (needs the normal in-game web login, like every plugin page). Also at `<your web address>/TownStats/index.html`.
-- Overview table of all settlements, per-town tiles (change since your last visit, last 24 hours, last 7 days), charts with period buttons.
+- Overview table of all settlements, plus a graph that compares all settlements on one measurement.
+- Per town: tiles (culture, border, claimed land, citizens, treasury, deeds) with the change since your last visit, in 24 hours and in 7 days.
+- Graphs per town: culture and its sources, border and claimed land, citizens, citizens joining and leaving, tax income, treasury,
+  building inside the border, deeds, and "Make your own graph" (tick any measurements).
+- Choose the period (2/7/30/90 days, everything, or your own from-to dates) and the graph type (auto, lines or bars).
+  Bars group the values per hour, day or week, depending on the period. Every graph has a CSV download.
 - Map with a time slider and Play:
   - claims come from Eco's own statistics back to the start of the world;
   - borders from the day you install the mod;
   - before that, an estimated circle from the influence radius.
 - "▶ Join this server" link (eco://connect/<server id>). In Eco 0.14.3 the web front page lost its quick-join link; this gives players one back.
 - In-game: `/townstats` (overview pop-up). Admin: `/townstatsrefresh`.
+
+What history you get on a new server
+- From the day you install it, Town Stats measures every hour: culture (and its sources), border, radius, claimed land, citizens, active citizens, treasury and deeds. Eco itself does not keep a history of these.
+- Straight away from Eco's own statistics, back to the start of the world:
+  - claimed land (the map);
+  - per day: citizens joining and leaving (and so the number of citizens), tax income in the town's own currency, and blocks built and objects placed inside today's border.
 
 Install: copy `Mods/UserCode/TownStats/` (with the `web` folder) into your server's `Mods/UserCode/` and restart.
 Settings: `Configs/TownStats.eco` (Enabled, IntervalMinutes = 60, KeepDays = 365, ClaimHistory = true, ImportCsv).
@@ -30,5 +41,11 @@ Made for Liberiania [Sv Liber], a long-term never-wiped Eco server. Discord: htt
 Open source: https://github.com/JoranTibor/liberiania-mods/tree/main/mods/TownStats
 
 Changelog
+- 1.1.0-beta:
+  - New measurements: treasury and deeds (hourly).
+  - New from Eco's statistics, per day since the start of the world: citizens (joining, leaving, total), tax income, blocks built and objects placed inside the border.
+  - New graphs: citizens, joining/leaving, tax income, treasury, building, deeds, "Make your own graph" and "Compare settlements".
+  - Choose the period (presets or your own dates) and lines or bars; CSV download per graph.
+  - Older history files keep working; new columns are simply empty for old rows.
 - 1.0.0-beta: first beta. Generic version of Liberiania's own town report: works for every server and every settlement (selection list).
   Old Liberiania culture history (Settlements-hourly.csv) is imported once when present.

@@ -1,10 +1,13 @@
-// Town Stats 1.0.0-beta (Eco 0.14.3) - culture, border (influence) and claimed land of every settlement over time.
+// Town Stats 1.1.0-beta (Eco 0.14.3) - culture, border (influence), claimed land, citizens, treasury and activity of every settlement over time.
 // Made for Liberiania [Sv Liber]; works on any server. Server-side only (UserCode), players download nothing.
 //  - In the game:  /townstats  shows every settlement with the change since YOU last looked, in 24 hours and in 7 days.
 //  - Web page:     a "Town stats" item in the server's web menu (inside the game: press G), and the public page
 //                  <web address>/TownStats/index.html : choose a settlement, tiles, graphs and a map you can play back in time.
 //  - History:      measured every hour (Configs/Mods/TownStats/history.csv, borders.jsonl). Claimed land is rebuilt back to the
 //                  start of the world from Eco's own statistics (ClaimOrUnclaimProperty), so the map has history from day one.
+//                  Also from those statistics, per day since the start of the world: citizens joining and leaving, tax income,
+//                  blocks built and objects placed inside the town. Culture, border and treasury are only known from the first
+//                  measurement on (Eco does not keep them).
 // Read-only: changes nothing in the world. No player names in the web data.
 namespace TownStats
 {
@@ -39,7 +42,7 @@ namespace TownStats
 
     public class TownStatsPlugin : IModKitPlugin, IInitializablePlugin, IWebPlugin
     {
-        public const string Version = "1.0.0-beta";
+        public const string Version = "1.1.0-beta";
         public static TownStatsSettings Settings = new TownStatsSettings();
         static PluginConfig<TownStatsSettings> config;
         static Timer timer;
@@ -78,7 +81,7 @@ namespace TownStats
     public class Row
     {
         public DateTime Time; public int Id; public string Name = "", Type = "";
-        public int Citizens, Active; public double Culture, Players, Buildings, Activity, Radius, Budget, Covered, Claimed, CenterX, CenterZ;
+        public int Citizens, Active; public double Culture, Players, Buildings, Activity, Radius, Budget, Covered, Claimed, CenterX, CenterZ, Treasury = double.NaN, Deeds = double.NaN;
     }
 
     public static class Store
@@ -91,8 +94,9 @@ namespace TownStats
         static readonly string SeenFile = Path.Combine(DataDir, "seen.csv");
         static readonly string WebDir = Path.Combine("WebClient", "WebBin", TownStatsPlugin.WebFolder);
         static readonly string WebSource = Path.Combine("Mods", "UserCode", "TownStats", "web");
-        const string Header = "time;id;name;type;citizens;active;culture;players;buildings;activity;radius;budget;covered;claimed;cx;cz";
-        static string N(double v, string f = "0.##") => v.ToString(f, Inv);
+        const string Header = "time;id;name;type;citizens;active;culture;players;buildings;activity;radius;budget;covered;claimed;cx;cz;treasury;deeds";
+        static string N(double v, string f = "0.##") => double.IsNaN(v) || double.IsInfinity(v) ? "null" : v.ToString(f, Inv);
+        static string Csv(double v, string f = "0.##") => double.IsNaN(v) || double.IsInfinity(v) ? "" : v.ToString(f, Inv);
         static double D(string v) => double.TryParse(v, NumberStyles.Float, Inv, out var d) ? d : 0;
         static string Esc(string v) => (v ?? "").Replace("\\", "/").Replace("\"", "'").Replace(";", ",").Replace("\n", " ");
 
@@ -131,7 +135,7 @@ namespace TownStats
                     {
                         var p = l.Split(';'); if (p.Length < 5) continue;
                         sb.Append(string.Join(";", G(p, "time"), "0", Esc(G(p, "settlement")), G(p, "type"), G(p, "citizens"), G(p, "active"), G(p, "culture"),
-                            G(p, "countedPlayers"), G(p, "countedBuildings"), G(p, "countedActivity"), G(p, "radius"), G(p, "budget"), G(p, "covered"), G(p, "claimedPlots"), "", "")).Append('\n');
+                            G(p, "countedPlayers"), G(p, "countedBuildings"), G(p, "countedActivity"), G(p, "radius"), G(p, "budget"), G(p, "covered"), G(p, "claimedPlots"), "", "", "", "")).Append('\n');
                         n++;
                     }
                     Log.WriteLine(Localizer.DoStr("[TownStats] imported " + n + " older hourly rows from " + src + "."));
@@ -163,8 +167,12 @@ namespace TownStats
                     if (s == null || !s.Founded) continue;
                     var cd = s.CachedData; var raw = cd.CultureTreeRawSources; var cnt = Eco.Gameplay.Settlements.Culture.CultureSourceBalance.CalcCounted(raw);
                     var st = s.Influence.Stats; var c = s.InfluenceCenter;
-                    rows.Append(string.Join(";", now, s.Id, Esc(s.Name), s.SettlementType, s.Citizenship.CitizenCount, s.Citizenship.ActiveCitizenCount, N(cd.CultureTotal),
-                        N(cnt.Players), N(cnt.Buildings), N(cnt.Activity), N(s.InfluenceRadius, "0.#"), st.Budget, st.Covered, cd.ClaimedPlots?.Count ?? 0, N(c.X, "0"), N(c.Z, "0"))).Append('\n');
+                    double treasury = double.NaN, deeds = double.NaN;
+                    try { if (s.TreasuryBankAccount != null && s.DefaultCurrency != null) treasury = s.TreasuryBankAccount.GetCurrencyHoldingVal(s.DefaultCurrency); } catch { }
+                    try { deeds = cd.Deeds?.Count ?? double.NaN; } catch { }
+                    rows.Append(string.Join(";", now, s.Id, Esc(s.Name), s.SettlementType, s.Citizenship.CitizenCount, s.Citizenship.ActiveCitizenCount, Csv(cd.CultureTotal),
+                        Csv(cnt.Players), Csv(cnt.Buildings), Csv(cnt.Activity), Csv(s.InfluenceRadius, "0.#"), st.Budget, st.Covered, cd.ClaimedPlots?.Count ?? 0, Csv(c.X, "0"), Csv(c.Z, "0"),
+                        Csv(treasury, "0.##"), Csv(deeds, "0"))).Append('\n');
                     // border: write only what changed since the last measurement (the first time: everything)
                     var set = new HashSet<long>((cd.InfluencedPlots ?? new HashSet<Eco.Shared.Voxel.PlotPos>()).Select(p => Key(p.X, p.Y)));
                     lastBorders.TryGetValue(s.Id, out var before);
@@ -211,7 +219,8 @@ namespace TownStats
                 var p = l.Split(';'); if (p.Length < 14) continue;
                 if (!DateTime.TryParseExact(p[0], "yyyy-MM-dd HH:mm", Inv, DateTimeStyles.None, out var t) || t < cutoff) continue;
                 list.Add(new Row { Time = t, Id = (int)D(p[1]), Name = p[2], Type = p[3], Citizens = (int)D(p[4]), Active = (int)D(p[5]), Culture = D(p[6]), Players = D(p[7]), Buildings = D(p[8]),
-                                   Activity = D(p[9]), Radius = D(p[10]), Budget = D(p[11]), Covered = D(p[12]), Claimed = D(p[13]), CenterX = p.Length > 14 ? D(p[14]) : 0, CenterZ = p.Length > 15 ? D(p[15]) : 0 });
+                                   Activity = D(p[9]), Radius = D(p[10]), Budget = D(p[11]), Covered = D(p[12]), Claimed = D(p[13]), CenterX = p.Length > 14 ? D(p[14]) : 0, CenterZ = p.Length > 15 ? D(p[15]) : 0,
+                                   Treasury = p.Length > 16 && p[16] != "" ? D(p[16]) : double.NaN, Deeds = p.Length > 17 && p[17] != "" ? D(p[17]) : double.NaN });
             }
             return list;
         }
@@ -225,23 +234,11 @@ namespace TownStats
             if (!TownStatsPlugin.Settings.ClaimHistory) { note = "off"; return result; }
             try
             {
-                var stats = Eco.Core.PluginManager.GetPlugin<Eco.Stats.Stats>();
-                var db = stats?.Database;
-                if (db == null) { note = "no statistics database"; return result; }
-                if (!db.ColumnsOf("ClaimOrUnclaimProperty").Contains("ActionLocation_X")) { note = "no claim statistics yet"; return result; }
-                double nowStat = Eco.Stats.Stats.GetStatsTime();
-                var nowUtc = DateTime.UtcNow;
-                // Eco's Read<T>(sql, parameters, Func<DbDataReader, T>) is called by reflection: UserCode cannot reference System.Data.Common.
-                var read = db.GetType().GetMethods().FirstOrDefault(m => m.Name == "Read" && m.IsGenericMethodDefinition && m.GetParameters().Length == 3);
-                var readerType = read?.GetParameters()[2].ParameterType.GetGenericArguments()[0];
-                if (read == null || readerType == null) { note = "statistics cannot be read on this Eco version"; return result; }
-                var funcType = typeof(Func<,>).MakeGenericType(readerType, typeof(object[]));
-                var rowReader = Delegate.CreateDelegate(funcType, typeof(Store).GetMethod(nameof(RowValues), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static));
-                var rows = (System.Collections.IEnumerable)read.MakeGenericMethod(typeof(object[])).Invoke(db, new object[] {
-                    "SELECT Time, ActionLocation_X, ActionLocation_Z, ClaimedOrUnclaimed FROM ClaimOrUnclaimProperty ORDER BY Time", Array.Empty<(string, object)>(), rowReader });
+                var rows = Query("ClaimOrUnclaimProperty", new[] { "Time", "ActionLocation_X", "ActionLocation_Z", "ClaimedOrUnclaimed" }, out note);
+                if (rows == null) return result;
                 foreach (object[] r in rows)
                 {
-                    var when = nowUtc.AddSeconds(Convert.ToDouble(r[0], Inv) - nowStat);
+                    var when = StatTime(r[0]);
                     long minutes = (long)(when - DateTime.UnixEpoch).TotalMinutes;
                     int px = (int)Math.Floor(Convert.ToDouble(r[1], Inv) / 5), pz = (int)Math.Floor(Convert.ToDouble(r[2], Inv) / 5);
                     result.Add(new long[] { minutes, px, pz, Convert.ToString(r[3], Inv).StartsWith("Unclaim", StringComparison.OrdinalIgnoreCase) ? -1 : 1 });
@@ -249,6 +246,73 @@ namespace TownStats
             }
             catch (Exception e) { note = e.Message; }
             return result;
+        }
+
+        // ---------- generic access to Eco's statistics ----------
+        static double nowStat; static DateTime nowUtc;
+        /// <summary>Statistics time (seconds) as a UTC moment. Valid after a Query in the same run.</summary>
+        static DateTime StatTime(object t) => nowUtc.AddSeconds(Convert.ToDouble(t, Inv) - nowStat);
+
+        /// <summary>Rows of one statistics table (only the given columns, oldest first), or null with a note.</summary>
+        static List<object[]> Query(string table, string[] columns, out string note, string where = null)
+        {
+            note = "";
+            try
+            {
+                var stats = Eco.Core.PluginManager.GetPlugin<Eco.Stats.Stats>();
+                var db = stats?.Database;
+                if (db == null) { note = "no statistics database"; return null; }
+                var have = db.ColumnsOf(table);
+                if (have == null || columns.Any(c => !have.Contains(c))) { note = "no " + table + " statistics yet"; return null; }
+                nowStat = Eco.Stats.Stats.GetStatsTime(); nowUtc = DateTime.UtcNow;
+                // Eco's Read<T>(sql, parameters, Func<DbDataReader, T>) is called by reflection: UserCode cannot reference System.Data.Common.
+                var read = db.GetType().GetMethods().FirstOrDefault(m => m.Name == "Read" && m.IsGenericMethodDefinition && m.GetParameters().Length == 3);
+                var readerType = read?.GetParameters()[2].ParameterType.GetGenericArguments()[0];
+                if (read == null || readerType == null) { note = "statistics cannot be read on this Eco version"; return null; }
+                var funcType = typeof(Func<,>).MakeGenericType(readerType, typeof(object[]));
+                var rowReader = Delegate.CreateDelegate(funcType, typeof(Store).GetMethod(nameof(RowValues), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static));
+                var rows = (System.Collections.IEnumerable)read.MakeGenericMethod(typeof(object[])).Invoke(db, new object[] {
+                    "SELECT " + string.Join(", ", columns) + " FROM " + table + (where != null ? " WHERE " + where : "") + " ORDER BY Time", Array.Empty<(string, object)>(), rowReader });
+                return rows.Cast<object[]>().ToList();
+            }
+            catch (Exception e) { note = e.InnerException?.Message ?? e.Message; return null; }
+        }
+
+        static double Num(object v) { try { return v == null || v is DBNull ? 0 : Convert.ToDouble(v, Inv); } catch { return 0; } }
+        static long Id(object v) { try { return v == null || v is DBNull ? 0 : Convert.ToInt64(v, Inv); } catch { return 0; } }
+
+        /// <summary>Per day since the start of the world, from Eco's statistics: citizens joining/leaving, tax income
+        /// (in the town's own currency), blocks built and objects placed inside the town's border today.</summary>
+        static string Daily(Settlement s, List<object[]> joins, List<object[]> leaves, List<object[]> taxes, List<object[]> built, List<object[]> placed)
+        {
+            var days = new SortedDictionary<DateTime, double[]>();   // joined, left, tax, built, placed
+            double[] Day(object t) { var d = StatTime(t).ToLocalTime().Date; if (!days.TryGetValue(d, out var v)) days[d] = v = new double[5]; return v; }
+            long id = s.Id; long cur = 0; try { cur = s.DefaultCurrency?.Id ?? 0; } catch { }
+            if (joins != null) foreach (var r in joins) if (Id(r[1]) == id) Day(r[0])[0]++;
+            if (leaves != null) foreach (var r in leaves) if (Id(r[1]) == id) Day(r[0])[1]++;
+            if (taxes != null) foreach (var r in taxes) if (Id(r[1]) == id && (cur == 0 || Id(r[2]) == cur)) Day(r[0])[2] += Num(r[3]);
+            var area = new HashSet<long>((s.CachedData.InfluencedPlots ?? new HashSet<Eco.Shared.Voxel.PlotPos>()).Select(p => Key(p.X, p.Y)));
+            foreach (var p in s.CachedData.ClaimedPlots ?? new HashSet<Eco.Shared.Voxel.PlotPos>()) area.Add(Key(p.X, p.Y));
+            bool Inside(object x, object z) => area.Contains(Key((int)Math.Floor(Num(x) / 5), (int)Math.Floor(Num(z) / 5)));
+            if (built != null) foreach (var r in built) if (Convert.ToString(r[3], Inv) == "Constructed" && Inside(r[1], r[2])) Day(r[0])[3] += Math.Max(1, Num(r[4]));
+            if (placed != null) foreach (var r in placed) if (Convert.ToString(r[3], Inv) == "PlacingObject" && Inside(r[1], r[2])) Day(r[0])[4] += Math.Max(1, Num(r[4]));
+            if (days.Count == 0) return "null";
+            // every day from the first event (or the founding) until today, so the graphs have no gaps
+            var first = days.Keys.First();
+            var sb = new StringBuilder(); var dl = new List<string>(); var cols = new List<string>[6]; for (int i = 0; i < 6; i++) cols[i] = new List<string>();
+            double citizens = 0;
+            for (var d = first; d <= DateTime.Now.Date; d = d.AddDays(1))
+            {
+                days.TryGetValue(d, out var v); v ??= new double[5];
+                citizens += v[0] - v[1];
+                dl.Add("\"" + d.ToString("yyyy-MM-dd", Inv) + "\"");
+                cols[0].Add(N(v[0], "0")); cols[1].Add(N(v[1], "0")); cols[2].Add(N(Math.Max(0, citizens), "0")); cols[3].Add(N(v[2], "0.##")); cols[4].Add(N(v[3], "0")); cols[5].Add(N(v[4], "0"));
+            }
+            string currency = ""; try { currency = s.DefaultCurrency?.Name ?? ""; } catch { }
+            sb.Append("{\"d\":[").Append(string.Join(",", dl)).Append("],\"joined\":[").Append(string.Join(",", cols[0])).Append("],\"left\":[").Append(string.Join(",", cols[1]))
+              .Append("],\"citizens\":[").Append(string.Join(",", cols[2])).Append("],\"tax\":[").Append(string.Join(",", cols[3])).Append("],\"built\":[").Append(string.Join(",", cols[4]))
+              .Append("],\"placed\":[").Append(string.Join(",", cols[5])).Append("],\"currency\":\"").Append(Esc(currency)).Append("\"}");
+            return sb.ToString();
         }
 
         /// <summary>The game's own quick-join link for this server (eco://connect/&lt;server id&gt;). The web front page lost it in 0.14.3.</summary>
@@ -287,6 +351,11 @@ namespace TownStats
               .Append("\",\"world\":{\"x\":").Append(size.X).Append(",\"z\":").Append(size.Z).Append("},\"towns\":[");
             bool first = true;
             var live = SettlementsData.Obj.Settlements.All().Where(s => s != null && s.Founded).ToList();
+            var joins = Query("BecomeCitizen", new[] { "Time", "Settlement" }, out _);
+            var leaves = Query("LeaveCitizenship", new[] { "Time", "Settlement" }, out _);
+            var taxes = Query("PayTax", new[] { "Time", "Settlement", "Currency", "CurrencyAmount" }, out _);
+            var built = Query("ConstructOrDeconstruct", new[] { "Time", "ActionLocation_X", "ActionLocation_Z", "ConstructedOrDeconstructed", "Count" }, out _, "ConstructedOrDeconstructed = 'Constructed'");
+            var placed = Query("PlaceOrPickUpObject", new[] { "Time", "ActionLocation_X", "ActionLocation_Z", "PlacedOrPickedUp", "Count" }, out _, "PlacedOrPickedUp = 'PlacingObject'");
             // towns: live settlements plus names that only exist in the history (for example disbanded ones)
             var names = live.Select(s => s.Name).Concat(rows.Select(r => r.Name)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             foreach (var name in names)
@@ -310,8 +379,12 @@ namespace TownStats
                 Series("t", r => "\"" + r.Time.ToString("yyyy-MM-dd HH:mm", Inv) + "\"");
                 Series("culture", r => N(r.Culture)); Series("players", r => N(r.Players)); Series("buildings", r => N(r.Buildings)); Series("activity", r => N(r.Activity));
                 Series("budget", r => N(r.Budget, "0")); Series("radius", r => N(r.Radius, "0.#")); Series("claimed", r => N(r.Claimed, "0"));
-                Series("citizens", r => r.Citizens.ToString(Inv)); Series("active", r => r.Active.ToString(Inv), true);
-                sb.Append("}}");
+                Series("citizens", r => r.Citizens.ToString(Inv)); Series("active", r => r.Active.ToString(Inv));
+                Series("treasury", r => N(r.Treasury, "0.##")); Series("deeds", r => N(r.Deeds, "0"), true);
+                sb.Append('}');
+                string daily = "null";
+                if (s != null) { try { daily = Daily(s, joins, leaves, taxes, built, placed); } catch (Exception e) { Log.WriteLine(Localizer.DoStr("[TownStats] daily statistics for " + s.Name + " skipped: " + e.Message)); } }
+                sb.Append(",\"daily\":").Append(daily).Append('}');
             }
             sb.Append("],\"borders\":[");
             if (File.Exists(BorderFile))
