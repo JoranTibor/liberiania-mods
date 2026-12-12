@@ -47,6 +47,12 @@ Optional: a server-wide gambling tax in `TaxRules` (off by default), paid into t
 - A round is closed before prizes are paid, so a prize is never paid twice; limits per player per round and per day.
 - Removing the mod leaves normal bank accounts behind and nothing else.
 
+## Wanted: feedback and 3D artists
+This is a beta. Feedback is very welcome in the mod.io comments or on our Discord: what worked, what broke, what you miss.
+The casino now uses existing Eco objects (signs as lottery booths). **Are you a 3D artist?** We are looking for people who
+want to make assets for this mod: a lottery booth, a slot machine, a blackjack/poker table, casino chips. Credit on the mod
+page and in the code, and you keep the rights to your models. Leave a comment or find us on Discord.
+
 Ideas from CasinoMOD (vlourie), Casino and Lottery (risewulf) on mod.io. No code taken from them.
 Made for Liberiania [Sv Liber], a long-term never-wiped Eco server. Discord: https://discord.gg/sQHU6FVXKV
 Source: https://github.com/JoranTibor/liberiania-mods (folder mods/LiberianiaCasino). Feedback: the mod.io comments.
