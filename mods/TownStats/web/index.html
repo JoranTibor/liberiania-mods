@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Town stats</title>
+<style>
+  :root { --bg:#f6f4ef; --card:#ffffff; --ink:#22262b; --soft:#6b7280; --line:#dcd8cf; --up:#1f8a4c; --down:#c0392b; --accent:#b8651b; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#16181c; --card:#20242a; --ink:#e8e6e1; --soft:#9aa1ab; --line:#343a43; --up:#4cc38a; --down:#ff7b6b; --accent:#f0a35e; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 system-ui,Segoe UI,Roboto,Arial,sans-serif; }
+  header { padding:18px 20px 6px; max-width:1100px; margin:0 auto; display:flex; flex-wrap:wrap; gap:10px 20px; align-items:flex-end; justify-content:space-between; }
+  h1 { font-size:22px; margin:0 0 2px; }
+  h3 { font-size:14px; margin:18px 0 6px; color:var(--soft); text-transform:uppercase; letter-spacing:.04em; }
+  .sub { color:var(--soft); font-size:13px; }
+  main { max-width:1100px; margin:0 auto; padding:8px 20px 40px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px; margin:14px 0; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:10px; }
+  .tile { border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+  .tile .label { color:var(--soft); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  .tile .value { font-size:26px; font-weight:650; margin:2px 0 4px; }
+  .tile .value small { font-size:13px; font-weight:400; color:var(--soft); }
+  .d { font-size:13px; display:block; } .up { color:var(--up); } .down { color:var(--down); } .same { color:var(--soft); }
+  .bar { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin:6px 0; }
+  button, select { font:inherit; font-size:13px; padding:4px 10px; border:1px solid var(--line); background:transparent; color:var(--ink); border-radius:6px; cursor:pointer; }
+  select { font-size:15px; padding:6px 10px; background:var(--card); }
+  button.on { border-color:var(--accent); color:var(--accent); font-weight:600; }
+  canvas { width:100%; display:block; }
+  .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:13px; margin:4px 0; }
+  .legend i { display:inline-block; width:12px; height:10px; vertical-align:middle; margin-right:5px; border-radius:2px; }
+  .readout { font-size:13px; color:var(--soft); min-height:20px; }
+  ul.changes { margin:4px 0 0; padding-left:18px; font-size:14px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:18px; } @media (max-width:800px) { .grid2 { grid-template-columns:1fr; } }
+  .note { color:var(--soft); font-size:13px; margin-top:8px; }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  table { border-collapse:collapse; width:100%; font-size:14px; } th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); } th { color:var(--soft); font-weight:500; }
+  tr.pick { cursor:pointer; } tr.pick:hover td { background:rgba(127,127,127,.08); }
+</style>
+</head>
+<body>
+<header>
+  <div><h1 id="title">Town stats</h1><div class="sub" id="generated">Loading…</div></div>
+  <div><label class="sub" for="town">Settlement </label><select id="town"></select> <a id="join" class="sub" style="display:none;margin-left:10px">▶ Join this server</a></div>
+</header>
+<main id="main"></main>
+<script>
+(function () {
+  'use strict';
+  var PLOT = 5, DATA = null, MAPIMG = null;
+  var COLORS = { culture:'#b8651b', players:'#3b82c4', buildings:'#8e5bbf', activity:'#2e9e73', budget:'#b8651b', claimed:'#3b82c4' };
+  var store = { get: function (k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function fmt(v, dec) { return Number(v).toLocaleString('en-GB', { maximumFractionDigits: dec == null ? 1 : dec }); }
+  function time(t) { return new Date(t.replace(' ', 'T')).getTime(); }
+  function when(ms) { return new Date(ms).toLocaleString('en-GB', { day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }); }
+  function indexAt(h, ms) { var best = -1; for (var i = 0; i < h.t.length; i++) { if (time(h.t[i]) <= ms) best = i; else break; } return best; }
+
+  // ---------- tiles, changes, charts ----------
+  function delta(now, before, dec, label) {
+    var d = now - before, s = el('span', 'd');
+    if (Math.abs(d) < Math.pow(10, -(dec || 0)) / 2) { s.className = 'd same'; s.textContent = 'no change ' + label; }
+    else { s.className = 'd ' + (d > 0 ? 'up' : 'down'); s.textContent = (d > 0 ? '▲ +' : '▼ ') + fmt(d, dec) + ' ' + label; }
+    return s;
+  }
+  function tile(h, key, label, unit, dec, seen) {
+    var t = el('div', 'tile'), n = h[key].length - 1, now = h[key][n], ms = time(h.t[n]);
+    t.appendChild(el('div', 'label', label));
+    var v = el('div', 'value', fmt(now, dec)); if (unit) v.appendChild(el('small', null, ' ' + unit)); t.appendChild(v);
+    if (seen && seen[key] != null && seen.t !== h.t[n]) t.appendChild(delta(now, seen[key], dec, 'since your last visit'));
+    var i24 = indexAt(h, ms - 864e5), i7 = indexAt(h, ms - 7 * 864e5);
+    if (i24 >= 0) t.appendChild(delta(now, h[key][i24], dec, 'in 24 hours'));
+    if (i7 >= 0) t.appendChild(delta(now, h[key][i7], dec, 'in 7 days')); else if (n > 0) t.appendChild(delta(now, h[key][0], dec, 'since ' + when(time(h.t[0]))));
+    return t;
+  }
+  function changes(h, max) {
+    var out = [];
+    for (var i = h.t.length - 1; i > 0 && out.length < max; i--) {
+      var parts = [];
+      [['culture', 'culture', 1, 0.5, ''], ['budget', 'border', 0, 1, ' plots'], ['claimed', 'claimed land', 0, 1, ' plots']].forEach(function (p) {
+        var d = h[p[0]][i] - h[p[0]][i - 1]; if (Math.abs(d) >= p[3]) parts.push(p[1] + ' ' + fmt(h[p[0]][i - 1], p[2]) + ' → ' + fmt(h[p[0]][i], p[2]) + p[4] + ' (' + (d > 0 ? '+' : '') + fmt(d, p[2]) + ')');
+      });
+      if (parts.length) out.push(when(time(h.t[i])) + ': ' + parts.join('; '));
+    }
+    return out;
+  }
+  function chart(canvas, readout, h, series, from) {
+    var css = getComputedStyle(document.documentElement), ink = css.getPropertyValue('--soft').trim(), line = css.getPropertyValue('--line').trim();
+    var start = from ? Math.max(0, indexAt(h, from)) : 0, ts = h.t.slice(start).map(time), n = ts.length;
+    function draw(hover) {
+      var w = canvas.clientWidth, H = 230, r = window.devicePixelRatio || 1;
+      canvas.width = w * r; canvas.height = H * r; canvas.style.height = H + 'px';
+      var c = canvas.getContext('2d'); c.scale(r, r); c.clearRect(0, 0, w, H);
+      if (!n) return;
+      var L = 52, R = 10, T = 10, B = 26, lo = Infinity, hi = -Infinity;
+      series.forEach(function (s) { for (var i = start; i < h[s.key].length; i++) { lo = Math.min(lo, h[s.key][i]); hi = Math.max(hi, h[s.key][i]); } });
+      var pad = (hi - lo) * 0.12 || Math.max(1, Math.abs(hi) * 0.05); lo -= pad; hi += pad; if (lo < 0 && lo + pad >= 0) lo = 0;
+      var t0 = ts[0], t1 = ts[n - 1] === t0 ? t0 + 1 : ts[n - 1];
+      function X(t) { return L + (w - L - R) * (t - t0) / (t1 - t0); } function Y(v) { return T + (H - T - B) * (1 - (v - lo) / (hi - lo)); }
+      c.font = '12px system-ui,Segoe UI,Arial'; c.fillStyle = ink; c.strokeStyle = line; c.lineWidth = 1;
+      for (var g = 0; g <= 4; g++) { var v = lo + (hi - lo) * g / 4, y = Y(v); c.beginPath(); c.moveTo(L, y); c.lineTo(w - R, y); c.stroke(); c.textAlign = 'right'; c.fillText(fmt(v, hi - lo < 20 ? 1 : 0), L - 6, y + 4); }
+      c.textAlign = 'center';
+      for (var k = 0; k <= 4; k++) { var tt = t0 + (t1 - t0) * k / 4; c.fillText(new Date(tt).toLocaleString('en-GB', t1 - t0 < 3 * 864e5 ? { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' } : { day:'numeric', month:'short' }), Math.min(w - 40, Math.max(L + 30, X(tt))), H - 8); }
+      series.forEach(function (s) {
+        c.strokeStyle = s.color; c.lineWidth = s.bold ? 2.4 : 1.6; c.beginPath();
+        for (var i = 0; i < n; i++) { var x = X(ts[i]), y = Y(h[s.key][start + i]); if (i) c.lineTo(x, y); else c.moveTo(x, y); }
+        c.stroke();
+      });
+      if (hover != null) { c.strokeStyle = ink; c.beginPath(); c.moveTo(X(ts[hover]), T); c.lineTo(X(ts[hover]), H - B); c.stroke(); }
+      canvas._x = function (px) { var t = t0 + (t1 - t0) * (px - L) / (w - L - R), best = 0; for (var i = 0; i < n; i++) if (Math.abs(ts[i] - t) < Math.abs(ts[best] - t)) best = i; return best; };
+    }
+    draw(null);
+    canvas.onmousemove = function (e) { if (!canvas._x) return; var i = canvas._x(e.offsetX); draw(i); readout.textContent = when(ts[i]) + ': ' + series.map(function (s) { return s.name + ' ' + fmt(h[s.key][start + i], s.dec); }).join(' · '); };
+    canvas.onmouseleave = function () { draw(null); readout.textContent = 'Move over the graph to read the values.'; };
+    readout.textContent = 'Move over the graph to read the values.';
+    return draw;
+  }
+  function legend(items) { var l = el('div', 'legend'); items.forEach(function (s) { var x = el('span'); var i = el('i'); i.style.background = s.color; x.appendChild(i); x.appendChild(document.createTextNode(s.name)); l.appendChild(x); }); return l; }
+
+  // ---------- history of borders and claims ----------
+  var W = 0, Z = 0;   // world size in plots
+  function key(x, y) { return x * 100000 + y; }
+  function bordersFor(id) { return DATA.borders.filter(function (b) { return b.id === id; }).map(function (b) { return { t: time(b.t), full: b.full, add: b.add, rem: b.rem }; }); }
+  function borderAt(frames, ms) {   // set of plot keys at a moment, or null before the first frame
+    var set = null;
+    for (var i = 0; i < frames.length && frames[i].t <= ms; i++) {
+      if (frames[i].full || !set) set = new Set();
+      frames[i].add.forEach(function (k) { set.add(k); }); frames[i].rem.forEach(function (k) { set.delete(k); });
+    }
+    return set;
+  }
+  function claimsAt(ms) {   // claimed plots at a moment, from Eco's statistics
+    var set = new Map(), lim = ms / 60000;
+    for (var i = 0; i < DATA.claims.length && DATA.claims[i][0] <= lim; i++) {
+      var c = DATA.claims[i], k = key(c[1], c[2]), n = (set.get(k) || 0) + c[3];
+      if (n > 0) set.set(k, n); else set.delete(k);
+    }
+    return set;
+  }
+  function radiusAt(h, ms) { var i = indexAt(h, ms); return i >= 0 ? h.radius[i] : null; }
+
+  // ---------- map with a time slider ----------
+  function mapCard(town) {
+    var card = el('div', 'card');
+    card.appendChild(el('h3', null, town ? 'Map: border and claimed land over time' : 'Map: all settlements over time'));
+    var bar = el('div', 'bar'), play = el('button', null, '▶ Play'), whole = el('button', null, town ? 'Whole world' : 'Zoom to a settlement: choose one above');
+    if (!town) whole.disabled = true;
+    bar.appendChild(play); bar.appendChild(whole); card.appendChild(bar);
+    var slider = el('input'); slider.type = 'range'; card.appendChild(slider);
+    var label = el('div', 'readout'); card.appendChild(label);
+    var canvas = el('canvas'); card.appendChild(canvas);
+    card.appendChild(legend([{ name:'inside the border (influence)', color:'rgba(240,140,40,.55)' }, { name:'claimed land', color:'rgba(40,110,220,.75)' }, { name:'estimated border (before the first border measurement)', color:'rgba(240,140,40,.25)' }]));
+    card.appendChild(el('div', 'note', 'Claimed land comes from the game\'s own statistics and goes back to the start of the world. Borders are measured every hour since this mod was installed; before that the border is shown as a circle from the measured radius, where known. Background: the server\'s world map (today).'));
+    var towns = DATA.towns.filter(function (t) { return t.active && t.center; });
+    var frames = {}; towns.forEach(function (t) { frames[t.id] = bordersFor(t.id); });
+    var first = Date.now(); if (DATA.claims.length) first = Math.min(first, DATA.claims[0][0] * 60000);
+    DATA.towns.forEach(function (t) { if (t.history.t.length) first = Math.min(first, time(t.history.t[0])); });
+    var last = Date.now(), zoomWhole = !town;
+    slider.min = first; slider.max = last; slider.step = 3600000; slider.value = last;
+    function draw() {
+      var ms = +slider.value, w = canvas.clientWidth, r = window.devicePixelRatio || 1, H = Math.min(620, Math.round(w * 0.75));
+      canvas.width = w * r; canvas.height = H * r; canvas.style.height = H + 'px';
+      var c = canvas.getContext('2d'); c.scale(r, r); c.clearRect(0, 0, w, H);
+      var cx, cz, span;   // view in plots
+      if (zoomWhole || !town) { cx = W / 2; cz = Z / 2; span = Math.max(W, Z); }
+      else {
+        cx = town.center[0] / PLOT; cz = town.center[1] / PLOT;
+        var ext = 20; (town.plots || []).forEach(function (p) { ext = Math.max(ext, Math.abs(wrap(p[0] - cx, W)), Math.abs(wrap(p[1] - cz, Z))); });
+        span = Math.min(Math.max(W, Z), ext * 2.4);
+      }
+      var s = Math.min(w, H) / span, ox = w / 2, oy = H / 2;
+      function wrap(d, size) { return zoomWhole || !town ? d : ((d % size) + size * 1.5) % size - size / 2; }
+      function X(px) { return ox + (zoomWhole || !town ? px - cx : wrap(px - cx, W)) * s; }
+      function Y(pz) { return oy - (zoomWhole || !town ? pz - cz : wrap(pz - cz, Z)) * s; }   // north is up
+      if (MAPIMG && MAPIMG.complete && MAPIMG.naturalWidth) {
+        c.globalAlpha = 0.9;
+        if (zoomWhole || !town) c.drawImage(MAPIMG, X(0), Y(Z), W * s, Z * s);
+        else for (var dx = -1; dx <= 1; dx++) for (var dz = -1; dz <= 1; dz++) { var bx = ox + (0 - cx + dx * W) * s, by = oy - (Z - cz + dz * Z) * s; c.drawImage(MAPIMG, bx, by, W * s, Z * s); }
+        c.globalAlpha = 1;
+      }
+      var cell = Math.max(1, s);
+      towns.forEach(function (t) {
+        var set = borderAt(frames[t.id], ms);
+        if (set) { c.fillStyle = 'rgba(240,140,40,.45)'; set.forEach(function (k) { var x = Math.floor(k / 100000), y = k % 100000; c.fillRect(X(x), Y(y + 1), cell, cell); }); }
+        else { var rad = radiusAt(t.history, ms); if (rad) { c.fillStyle = 'rgba(240,140,40,.2)'; c.beginPath(); c.arc(X(t.center[0] / PLOT), Y(t.center[1] / PLOT), rad / PLOT * s, 0, 7); c.fill(); } }
+      });
+      c.fillStyle = 'rgba(40,110,220,.75)';
+      claimsAt(ms).forEach(function (n, k) { var x = Math.floor(k / 100000), y = k % 100000; c.fillRect(X(x), Y(y + 1), cell, cell); });
+      c.font = '13px system-ui,Segoe UI,Arial'; c.textAlign = 'center';
+      towns.forEach(function (t) {
+        var x = X(t.center[0] / PLOT), y = Y(t.center[1] / PLOT);
+        c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, 4, 0, 7); c.fill(); c.strokeStyle = '#000'; c.stroke();
+        c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.65)'; c.strokeText(t.name, x, y - 9); c.fillStyle = '#fff'; c.fillText(t.name, x, y - 9); c.lineWidth = 1;
+      });
+      label.textContent = when(ms) + (ms >= last - 3600000 ? ' (now)' : '');
+    }
+    var timerId = null;
+    play.onclick = function () {
+      if (timerId) { clearInterval(timerId); timerId = null; play.textContent = '▶ Play'; return; }
+      if (+slider.value >= last - 3600000) slider.value = first;
+      var stepMs = Math.max(3600000, (last - first) / 150);
+      play.textContent = '⏸ Pause';
+      timerId = setInterval(function () { var v = +slider.value + stepMs; if (v >= last) { v = last; clearInterval(timerId); timerId = null; play.textContent = '▶ Play'; } slider.value = v; draw(); }, 120);
+    };
+    whole.onclick = function () { zoomWhole = !zoomWhole; whole.textContent = zoomWhole ? 'Zoom to ' + town.name : 'Whole world'; whole.classList.toggle('on', zoomWhole); draw(); };
+    slider.oninput = draw;
+    if (MAPIMG) MAPIMG.onload = draw;
+    window.addEventListener('resize', draw);
+    setTimeout(draw, 0);
+    return card;
+  }
+
+  // ---------- pages ----------
+  function overview() {
+    var main = document.getElementById('main'); main.innerHTML = '';
+    var card = el('div', 'card'); card.appendChild(el('h3', null, 'All settlements'));
+    var tab = el('table'), head = el('tr');
+    ['Settlement', 'Type', 'Citizens', 'Culture', 'Border (plots)', 'Claimed (plots)', 'Culture in 7 days'].forEach(function (x) { head.appendChild(el('th', null, x)); });
+    tab.appendChild(head);
+    DATA.towns.filter(function (t) { return t.history.t.length; }).sort(function (a, b) { return last(b.history.culture) - last(a.history.culture); }).forEach(function (t) {
+      var h = t.history, n = h.t.length - 1, i7 = indexAt(h, time(h.t[n]) - 7 * 864e5), tr = el('tr', 'pick');
+      [t.name + (t.active ? '' : ' (gone)'), t.type, h.citizens[n], fmt(h.culture[n]), fmt(h.budget[n], 0), fmt(h.claimed[n], 0), i7 >= 0 ? (h.culture[n] - h.culture[i7] >= 0 ? '+' : '') + fmt(h.culture[n] - h.culture[i7]) : '–'].forEach(function (x) { tr.appendChild(el('td', null, String(x))); });
+      tr.onclick = function () { pick(t.name); };
+      tab.appendChild(tr);
+    });
+    card.appendChild(tab); main.appendChild(card);
+    main.appendChild(mapCard(null));
+  }
+  function last(a) { return a[a.length - 1]; }
+
+  function townPage(town) {
+    var main = document.getElementById('main'); main.innerHTML = '';
+    var h = town.history, card = el('div', 'card');
+    if (!h.t.length) { card.appendChild(el('div', 'note', 'No measurements yet for ' + town.name + '.')); main.appendChild(card); main.appendChild(mapCard(town)); return; }
+    var n = h.t.length - 1;
+    card.appendChild(el('h3', null, town.name + ' (' + town.type + '): ' + h.citizens[n] + ' citizens, ' + h.active[n] + ' active. Measured ' + when(time(h.t[n])) + '.'));
+    var seenKey = 'townstats-seen-' + town.name, seen = store.get(seenKey), tiles = el('div', 'tiles');
+    tiles.appendChild(tile(h, 'culture', 'Culture', '', 1, seen)); tiles.appendChild(tile(h, 'budget', 'Border (influence)', 'plots', 0, seen));
+    tiles.appendChild(tile(h, 'radius', 'Border radius', 'm', 1, seen)); tiles.appendChild(tile(h, 'claimed', 'Claimed land', 'plots', 0, seen));
+    card.appendChild(tiles);
+    store.set(seenKey, { t: h.t[n], culture: h.culture[n], budget: h.budget[n], radius: h.radius[n], claimed: h.claimed[n] });
+    var ch = changes(h, 8); card.appendChild(el('h3', null, 'Latest changes'));
+    if (!ch.length) card.appendChild(el('div', 'note', 'No changes measured yet.'));
+    else { var ul = el('ul', 'changes'); ch.forEach(function (x) { ul.appendChild(el('li', null, x)); }); card.appendChild(ul); }
+    var bar = el('div', 'bar'); bar.appendChild(el('span', 'sub', 'Period: ')); card.appendChild(bar);
+    var grid = el('div', 'grid2'), a = el('div'), b = el('div'); grid.appendChild(a); grid.appendChild(b); card.appendChild(grid);
+    var s1 = [{ key:'culture', name:'Culture', color:COLORS.culture, bold:true, dec:1 }, { key:'players', name:'from citizens', color:COLORS.players, dec:1 }, { key:'buildings', name:'from buildings and art', color:COLORS.buildings, dec:1 }, { key:'activity', name:'from activity', color:COLORS.activity, dec:1 }];
+    var s2 = [{ key:'budget', name:'Border (plots)', color:COLORS.budget, bold:true, dec:0 }, { key:'claimed', name:'Claimed land (plots)', color:COLORS.claimed, dec:0 }];
+    a.appendChild(el('h3', null, 'Culture and where it comes from')); a.appendChild(legend(s1)); var c1 = el('canvas'), r1 = el('div', 'readout'); a.appendChild(c1); a.appendChild(r1);
+    b.appendChild(el('h3', null, 'Border and claimed land')); b.appendChild(legend(s2)); var c2 = el('canvas'), r2 = el('div', 'readout'); b.appendChild(c2); b.appendChild(r2);
+    var nowMs = time(h.t[n]), periods = [['2 days', 2], ['7 days', 7], ['30 days', 30], ['Everything', 0]], buttons = [];
+    function show(days) { var from = days ? nowMs - days * 864e5 : 0; chart(c1, r1, h, s1, from); chart(c2, r2, h, s2, from); buttons.forEach(function (x) { x.classList.toggle('on', x._d === days); }); }
+    periods.forEach(function (p) { var x = el('button', null, p[0]); x._d = p[1]; x.onclick = function () { show(p[1]); }; buttons.push(x); bar.appendChild(x); });
+    main.appendChild(card);
+    main.appendChild(mapCard(town));
+    setTimeout(function () { show(7); }, 0);
+  }
+
+  function pick(name) {
+    var sel = document.getElementById('town'); sel.value = name;
+    try { history.replaceState(null, '', '#' + encodeURIComponent(name)); } catch (e) {}
+    var t = DATA.towns.filter(function (x) { return x.name === name; })[0];
+    if (t) townPage(t); else overview();
+  }
+
+  function start(data) {
+    DATA = data; W = data.world.x / PLOT; Z = data.world.z / PLOT;
+    if (data.join) { var j = document.getElementById('join'); j.href = data.join; j.style.display = ''; j.title = 'Opens Eco and joins this server (Eco must be installed).'; }
+    MAPIMG = new Image(); MAPIMG.src = '/Layers/WorldPreview.gif';
+    document.getElementById('generated').textContent = 'Measured every hour by the server. Last update: ' + when(time(data.generated)) + '. Choose a settlement, or see them all.';
+    var sel = document.getElementById('town'), all = el('option', null, 'All settlements'); all.value = ''; sel.appendChild(all);
+    data.towns.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).forEach(function (t) { var o = el('option', null, t.name + (t.active ? '' : ' (gone)')); o.value = t.name; sel.appendChild(o); });
+    sel.onchange = function () { pick(sel.value); };
+    var wanted = decodeURIComponent((location.hash || '').slice(1));
+    if (!wanted && data.towns.filter(function (t) { return t.active; }).length === 1) wanted = data.towns.filter(function (t) { return t.active; })[0].name;
+    pick(wanted);
+    fetch('/info').then(function (r) { return r.json(); }).then(function (i) {
+      var name = (i.Description || '').replace(/<[^>]*>/g, '').split('|')[0].trim();
+      if (name) { document.getElementById('title').textContent = name + ': town stats'; document.title = name + ': town stats'; }
+    }).catch(function () {});
+  }
+
+  fetch('towns.json?' + Date.now()).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(start).catch(function () {
+    document.getElementById('main').innerHTML = '<div class="card">No data yet. The server writes it a few minutes after it starts, then every hour.</div>';
+    document.getElementById('generated').textContent = '';
+  });
+})();
+</script>
+</body>
+</html>

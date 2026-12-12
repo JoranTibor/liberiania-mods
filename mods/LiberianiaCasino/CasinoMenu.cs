@@ -64,6 +64,10 @@ namespace LiberianiaCasino
             List<Lottery> list;
             lock (CasinoPlugin.Lock) list = CasinoPlugin.Data.Lotteries.Where(l => !l.Closed).OrderBy(l => l.Name).ToList();
             if (list.Count == 0) { await Show(p, "No lotteries yet. A casino owner starts one under \"My casino\"."); return; }
+            // Eco's own list window (like the registrar lists), with an Open button per lottery. Falls back to the pop-up.
+            var items = list.Select(l => (l.Name + " · jackpot " + Casinos.Money(Casinos.Prizes(l)) + " · ticket " + Casinos.Money(l.TicketPrice) + " · draw " + Casinos.DrawTimeText(l),
+                                          "Open", (Action<Player>)(pl => Task.Run(async () => { try { await LotteryScreen(pl, user, l); } catch (Exception e) { CasinoPlugin.Note("menu failed: " + e.Message); } })))).ToList();
+            if (NativeList.Show(user, "Lotteries", items)) return;
             var opts = list.Select(l => l.Name + " · pot " + Casinos.Money(l.Pot) + " · draw " + Casinos.DrawTimeText(l)).ToList();
             opts.Add("Back");
             int i = await Pick(p, "Choose a lottery.", opts);
@@ -208,6 +212,27 @@ namespace LiberianiaCasino
             var err = Casinos.CheckLottery(price.Value, cut.Value, when, split);
             if (err != null) { await Show(p, err); return null; }
             return (price.Value, cut.Value, when, split);
+        }
+    }
+
+    /// <summary>Eco's own list window (ViewEditor + ButtonList, as the game uses for registrar lists). Returns false when it cannot be shown.</summary>
+    public static class NativeList
+    {
+        public static bool Show(User user, string title, List<(string Text, string Button, Action<Player> Act)> items)
+        {
+            if (user?.Player?.Client == null) return false; // only for players who are online
+            try
+            {
+                var list = new Eco.Gameplay.UI.ButtonList();
+                list.Title = Localizer.NotLocalizedStr(title);
+                list.List.Set(items.Select(i => new Eco.Gameplay.UI.ButtonListEntry { Title = Localizer.NotLocalizedStr(i.Text), ButtonText = i.Button, Handle = i.Act }).ToList());
+                list.ApplyClickedEvent = (pl, o) => { try { Eco.Gameplay.Systems.ViewEditor.CloseForUser(user, Eco.Gameplay.Systems.ViewEditor.WindowType.Simple); ((o as Eco.Gameplay.UI.ButtonListEntry)?.Handle as Action<Player>)?.Invoke(pl); } catch (Exception e) { CasinoPlugin.Note("list click failed: " + e.Message); } };
+                list.DeletedClickedEvent = (pl, o) => { };
+                list.SecondaryClickedEvent = (pl, o) => { };
+                Eco.Gameplay.Systems.ViewEditor.Edit(user, list, null, null, string.Empty, null, title, Eco.Gameplay.Systems.ViewEditor.WindowType.Simple);
+                return true;
+            }
+            catch (Exception e) { CasinoPlugin.Note("list window failed, using the pop-up: " + e.Message); return false; }
         }
     }
 }

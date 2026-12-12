@@ -1,4 +1,4 @@
-# Liberiania Casino 0.3.0-beta (Eco 0.14.3)
+# Liberiania Casino 0.4.0-beta (Eco 0.14.3)
 
 Casinos run by players, starting with lotteries. Everything goes through normal Eco bank accounts and Eco's own law
 system, so towns decide themselves whether gambling is allowed and how it is taxed. Server-side only (UserCode), no client download.
@@ -58,6 +58,7 @@ Made for Liberiania [Sv Liber], a long-term never-wiped Eco server. Discord: htt
 Source: https://github.com/JoranTibor/liberiania-mods (folder mods/LiberianiaCasino). Feedback: the mod.io comments.
 
 ## Changelog
+- 0.4.0-beta: "All lotteries" opens in Eco's own list window (one Open button per lottery), the same window the game uses for its registrar lists; falls back to the old pop-up
 - 0.3.0-beta: owner's profit: the share per lottery is now clearly the owner's profit (0% allowed) and can be paid out
   after each draw to your own account or a company; link with Liberiania Companies: casinos owned by a company and run
   by its board.

@@ -1,4 +1,4 @@
-// Liberiania Casino 0.3.0 - casinos run by players or companies (Liberiania Companies), owner's share as profit, lotteries with set draw times, own bank accounts, and gambling tax through Eco laws.
+// Liberiania Casino 0.4.0 - casinos run by players or companies (Liberiania Companies), owner's share as profit, lotteries with set draw times, own bank accounts, and gambling tax through Eco laws.
 // Money only moves as ordinary Eco transfers between the player's account, the casino's account and a government account.
 // Every step also passes Eco's law system (actions OpenCasino, BuyLotteryTickets, WinGamblingPrize, CasinoLotteryResult), so towns can ban or tax gambling with laws.
 // Removing the mod leaves normal bank accounts behind and nothing else.
@@ -136,7 +136,7 @@ namespace LiberianiaCasino
     // ------------------------------------------------------------------ plugin
     public class CasinoPlugin : IModKitPlugin, IInitializablePlugin
     {
-        public const string Version = "0.3.0";
+        public const string Version = "0.4.0";
         public static CasinoPlugin Obj;
         public static CasinoSettings Settings = new CasinoSettings().Fill();
         public static CasinoData Data = new CasinoData();
