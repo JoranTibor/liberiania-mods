@@ -1,0 +1,25 @@
+using System; using LiberianiaCompanies;
+int fail=0; void Check(string n,bool ok){ Console.WriteLine((ok?"ok   ":"FAIL ")+n); if(!ok) fail++; }
+var t0=new DateTime(2026,12,10,12,0,0,DateTimeKind.Utc);
+var week=new FeeRule{Amount=10,Periodic=true,PeriodHours=168};
+var d=new MemberDues();
+Check("first period is due at the start", MembershipFees.Accrue(week,d,t0,14)==10 && d.Owed==10 && d.NextDue==t0.AddDays(7));
+Check("nothing more within the week", MembershipFees.Accrue(week,d,t0.AddDays(6),14)==0);
+d.LastSeen=t0.AddDays(6);
+Check("second period after a week", MembershipFees.Accrue(week,d,t0.AddDays(7),14)==10 && d.Owed==20);
+// three weeks later, seen at day 6: periods at day 14 and 21 are within 14 days of day 6? day14 yes (8 days), day 21 no (15 days)
+Check("long absence: periods beyond 14 days after last seen are skipped", MembershipFees.Accrue(week,d,t0.AddDays(21.5),14)==10 && d.Owed==30 && d.NextDue==t0.AddDays(28));
+var d2=new MemberDues();
+Check("no pause: all periods charged", MembershipFees.Accrue(week,d2,t0,0)==10 && MembershipFees.Accrue(week,d2,t0.AddDays(21.5),0)==30);
+var day=new FeeRule{Amount=5,Periodic=true,PeriodHours=24}; var d3=new MemberDues();
+MembershipFees.Accrue(day,d3,t0,0); MembershipFees.Accrue(day,d3,t0.AddDays(40),0);
+Check("arrears capped at 12 periods", d3.Owed==60);
+var once=new FeeRule{Amount=50,Periodic=false}; var d4=new MemberDues();
+Check("one-time fee never accrues", MembershipFees.Accrue(once,d4,t0.AddDays(30),14)==0 && d4.Owed==0);
+Check("join cost: buy-in + one-time fee", MembershipFees.JoinCost(once,20,true)==70 && MembershipFees.JoinCost(once,20,false)==50);
+Check("join cost: periodic fee is not part of it", MembershipFees.JoinCost(week,20,true)==20 && MembershipFees.JoinCost(null,0,true)==0);
+Check("no fee: nothing", MembershipFees.Accrue(new FeeRule(),new MemberDues(),t0,14)==0);
+Check("check: negative amount and silly period refused", MembershipFees.Check(-1,false,0)!=null && MembershipFees.Check(5,true,0.5)!=null && MembershipFees.Check(5,true,168)==null && MembershipFees.Check(0,false,0)==null);
+Check("describe", week.Describe("Lib")=="10 Lib every week, from every member" && once.Describe("Lib")=="50 Lib once, on joining" && new FeeRule().Describe("Lib")=="no membership fee" && new FeeRule{Amount=2.5,Periodic=true,PeriodHours=48}.Describe("L")=="2.5 L every 2 days, from every member");
+Check("per hour", Math.Abs(MembershipFees.PerHour(week)-10.0/168)<1e-9 && MembershipFees.PerHour(once)==0);
+Console.WriteLine(fail==0?"ALL PASSED":fail+" FAILED");

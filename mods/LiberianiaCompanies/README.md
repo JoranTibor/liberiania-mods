@@ -1,0 +1,116 @@
+# Liberiania Companies (light) 0.6.0 - test version
+
+Companies as a choice players make: a name, an ordinary Eco bank account and a list of members. The **legal form** sets the rules: who can join, who decides, how profit is shared and who is liable. Built for Eco 0.14.3.
+
+This is our own light test version of the ideas we worked out for EcoKapitalismus. It does not need that mod.
+
+## What it does
+- **A menu instead of commands.** `/companies` opens pop-up menus: your companies, founding, voting, and a five-step wizard that builds a wage rule by clicking. Every command still works for people who prefer typing. Players and testers: see `GUIDE.md`.
+- **Six legal forms** as rule sets on one register of units: sole proprietorship, partnership, cooperative, private limited company, foundation, association. Every rule is a setting.
+- **Founding** needs a Registrar somewhere in the world (setting). The company gets an ordinary Eco bank account with the founder as manager.
+- **Decisions by vote**, counted the way the form says (board only, one member one vote, or by units). A proposal is decided at once when the outcome can no longer change, otherwise after 48 hours by the votes cast. Members who have been away longer than the form allows do not count for the quorum.
+- **Payouts** split by the form's rule (by units or equally), with an optional reserve, as ordinary Eco transfers: taxes and laws apply.
+- **Members decide their own profit rule and reserve** by vote: by units, equally, or by wages received; and what share of every payout stays in the company.
+- **Wages as building blocks**, the way Eco builds laws. A wage is a list of rules; each rule reads *per [online | offline | always] [hours] the employee gets [formula], when [conditions]*.
+  - **Formula:** plain arithmetic, so a fixed amount, a percentage and a bonus are the same thing. Values: `hours`, `deedshare`, `actions`, `balance`, `employees`, `members`; also `%`, `min(a; b)`, `max(a; b)`.
+  - **Conditions:** `deed` (only time on a company deed counts), `actions=N` (at least N actions on company property in the period), `cap=N` (at most N per day).
+  - Several rules add up. Examples: `online, 1, 10` · `always, 24, 50` · `online, 1, 12, deed` · `online, 1, 4 + actions*0.5, deed actions=3` · `always, 24, min(balance*1%; 80)`.
+  - Eco's own title wages offer two of these blocks (online hours or all hours, an amount per hour); this adds the rest.
+  - The board registers company deeds by standing on them (`/company deed`). Earned wages are paid as ordinary Eco transfers when the employee logs in, when someone uses a company command, or with `/company payroll`. If the company is short of money the rest stays owed.
+- **Joining by consent.** Nobody becomes a member (and pays, or becomes liable) without their own yes: a player asks to join, or accepts an invitation the members voted for.
+- **Membership fees as a building block:** *membership costs [amount] [once | every [hours]]*. The members decide the fee by vote, and every change is a new vote. Collected as ordinary Eco transfers while the member is online; arrears are capped at 12 periods and long absences are not charged (`FeesPauseAfterAbsentDays`).
+- **Modules** switch on one at a time: wages (on), payouts (off), units (off).
+- **Joining and leaving** by the form's rule: member vote, board approval or open; a buy-in per unit; buy-in back on leaving where the form says so.
+- **Units** can be handed over within the rules: not at all (cooperative), after a vote (partnership), or to outsiders only after the members agreed (private company).
+- **Changing form and dissolving** by vote, with the majorities of the form.
+- **Eco titles (0.6.0).** Every company is also two ordinary Eco titles: "<name> Board" (the board) and "<name> Staff" (employees, unit holders and board), kept in step automatically. Use them like any title: access on deeds, stores and doors, in laws and elections. The Board title also manages the company bank account. A dissolved company leaves its titles empty. Setting `UseEcoTitles` (on).
+
+## What it does not do (yet)
+No exchange, no public company, no bank, no law actions. Those exist as tested rule code and come after this version has run on a server.
+
+## Safe by design
+- **Off by default.** Nothing happens until an admin sets `"Enabled": true` or types `/companyadmin enable on`. While `"AdminsOnly"` is true, only admins can use it.
+- **One light sampler.** Once a minute it counts online time, deed presence and actions for employees only. It never moves money or changes the world; payments happen on logins and commands.
+- **Nothing custom in the world save.** Only ordinary bank accounts, ordinary Eco titles and two config files. Remove the folder and the accounts and titles simply stay as normal accounts and titles.
+- **Never pays twice.** If Eco reports an error during a transfer, the company balance decides whether the payment happened.
+- **Trust, not protection.** The board manages the company's bank account and can move the money. That is intended.
+
+## Install
+Copy the folder to `Mods/UserCode/LiberianiaCompanies/` and restart the server. Start log: `[LiberianiaCompanies] 0.6.0 loaded: off, admins only, 0 companies, 6 legal forms.`
+
+## Commands
+| Command | What |
+| --- | --- |
+| `/companies` (or `/company menu`) | the menu: everything below, step by step. Typing `/company` alone shows Eco's list of sub commands |
+| `/company help` | explanation |
+| `/company forms` | the legal forms and their rules |
+| `/company found <form>, <name>, <currency (optional)>` | found a company |
+| `/company list`, `/company info <name>` | overview |
+| `/company admit <company>, <player>` | propose a member, or join where joining is open |
+| `/company transfer <company>, <player>, <units>` | hand over units |
+| `/company payout <company>, <amount>, <currency (optional)>` | propose a payout |
+| `/company buyin <company>, <amount>` | propose the buy-in per unit |
+| `/company profitrule <company>, pershare\|equal\|wages` | propose how profit is shared |
+| `/company reserve <company>, <percent>` | propose the share of every payout that stays behind |
+| `/company wagehelp` | how wage rules work, with examples |
+| `/company wage <company>, <player>, <online\|offline\|always>, <hours>, <formula>, <conditions>` | propose a wage rule |
+| `/company hire <company>, <player>, <amount per day>` | shortcut for a fixed amount per day |
+| `/company wages <company>` | employees, rules and progress |
+| `/company deed <company>`, `/company undeed <company>` | register the deed you stand on as company property |
+| `/company wageclear`, `/company fire`, `/company quit` | end rules or employment |
+| `/company payroll <company>` | pay earned wages now |
+| `/company board <company>, <player>, add\|remove` | propose a board change |
+| `/company form <company>, <new form>` | propose a change of legal form |
+| `/company dissolve <company>` | propose to dissolve |
+| `/company proposals`, `/company vote <number>, yes\|no` | vote |
+| `/company leave <company>` | leave |
+| `/companyadmin enable on\|off`, `open on\|off`, `module <wages\|payouts\|units\|fees>, on\|off`, `close <company>` | admin |
+
+## Settings (`Configs/LiberianiaCompanies.eco`)
+`Enabled`, `AdminsOnly`, `RegistrarObjectTypes` (empty list = no building needed), `InitialUnits` (100), `MaxCompaniesPerFounder` (0 = no limit), `VoteHours` (48), `FeedbackText` (shown in the menu and in the help: where players leave feedback), `WagesEnabled`, `PayoutsEnabled`, `UnitsEnabled`, `FeesEnabled`, `FeesPauseAfterAbsentDays` (14), `PayrollHours` (1), `WagePausesAfterAbsentDays` (14), `SampleSeconds` (60) and `Forms`: the full rule set of every legal form. Change a rule, add a form or remove one, and restart. A config file that only sets a few values is fine (for example `{"Enabled": true, "AdminsOnly": false}`): the rest gets its default. Data: `Configs/LiberianiaCompaniesData.eco`.
+
+## Test script, step 1: wages (two players, about 30 minutes)
+The same script with the menu route and the expected results is in `GUIDE.md`.
+1. Start: the log line above, no errors. Admin: `/companyadmin enable on`.
+2. `/company found sole, Test Works` and pay some money into its bank account.
+3. `/company wagehelp`, then `/company wage Test Works, <second player>, online, 0.1, 2` (2 per 6 minutes online). `/company wages Test Works` shows the rule and the progress climbing.
+4. After 6 minutes: `/company payroll Test Works` pays 2. Check the bank ledger of both accounts (tax?).
+5. Stand on a deed you own: `/company deed Test Works`. Add `/company wage Test Works, <player>, online, 0.1, 3, deed`: it only fills while the employee stands on that deed.
+6. Add `/company wage Test Works, <player>, online, 0.1, 1 + actions*0.5, deed actions=2`: let the employee chop, dig or craft on the deed and see the bonus; with fewer than 2 actions the period pays nothing.
+7. `/company wage Test Works, <player>, always, 0.1, min(balance*1%; 5)`: pays while offline too.
+8. Empty the account: wages stay owed and are paid when money returns. Log the employee out and in: payment on login.
+9. A wrong formula (`/company wage ..., 5 +`) is refused with a reason.
+10. `/company wageclear`, `/company fire`, `/company quit`. Restart the server: rules and progress survive.
+Things to watch: `[LiberianiaCompanies]` lines in the server log, especially "wage sample failed", and which actions count on the deed.
+Step 2 (payouts) and step 3 (units) follow with `/companyadmin module payouts, on` and `module units, on`.
+
+## Status
+Beta. Compiles against Eco 0.14.3.1 (release-1130). Running as an open test on Liberiania since 9 December 2026; the Eco titles of 0.6.0
+were tested in a sandbox server (titles made, holders kept in step, bank account managed by the Board title, empty after dissolving).
+The rule code has passing tests (`LegalForms.cs`; `WageRules.cs`: 29 checks; membership fees, see `tests/`).
+Feedback and bugs: the mod.io comments or our Discord.
+
+## Credits
+The ideas for the legal forms, voting and banking were worked out together with Nick (CivicDirector), the maker of
+**EcoKapitalismus** on mod.io, for his mod. This is our own small light version so we can test the basics on a server;
+it is our own code and does not use or need EcoKapitalismus. If you want the full economy (exchange, shares, banks),
+look at EcoKapitalismus.
+
+🙏 Wanted: feedback and 3D artists. A company office object (registrar desk or share board) would make founding and voting
+feel part of the world. If you want to make one, comment on mod.io or join our Discord. We only use art made for us with your
+permission, and we credit you.
+
+Made for Liberiania [Sv Liber], a long-term never-wiped Eco server. Discord: https://discord.gg/sQHU6FVXKV
+Open source: https://github.com/JoranTibor/liberiania-mods/tree/main/mods/LiberianiaCompanies
+
+## Changelog
+- 0.6.0-beta: every company is also two Eco titles ("<name> Board", "<name> Staff"), kept in step; the Board title manages the company
+  account. "All companies" opens in Eco's own list window. Works with Liberiania Casino: a company can own a casino.
+- 0.5.1-beta: `/companies` opens the menu (plain `/company` shows Eco's sub command list).
+- 0.5.0-beta: membership fees as a building block (once or every N hours), decided by vote.
+- 0.4.x-beta: pop-up menus instead of commands, wage rule wizard, GUIDE.md.
+- 0.3.0-beta: wages as building blocks (online/offline/always, formulas, deed and action conditions).
+- 0.2.0-beta: no company limit, profit rule and reserve by vote, wages next to payouts.
+- 0.1.0-beta: legal forms, founding, voting, payouts.
+
+MIT licence.

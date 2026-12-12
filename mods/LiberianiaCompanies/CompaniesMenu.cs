@@ -1,0 +1,436 @@
+// The menu: everything the commands can do, step by step in pop-ups, so nobody has to remember a command.
+// /companies opens it (0.5.1; /company with nothing after it shows Eco's list of sub commands). The commands stay for people who prefer typing.
+namespace LiberianiaCompanies
+{
+    using System;
+    using System.Collections.Generic;
+    using System.Globalization;
+    using System.Linq;
+    using System.Threading.Tasks;
+    using Eco.Gameplay.Players;
+    using Eco.Gameplay.UI;
+    using Eco.Shared.Localization;
+
+
+    public static class CompaniesMenu
+    {
+        static CompaniesSettings S => CompaniesPlugin.Settings;
+
+        public static void Open(User user)
+        {
+            var p = user?.Player;
+            if (p == null) return;
+            Task.Run(async () =>
+            {
+                try { await Main(p, user); }
+                catch (Exception e) { CompaniesPlugin.Note("menu failed for " + user.Name + ": " + e.Message); }
+            });
+        }
+
+        // ---------- small helpers ----------
+        static async Task<int> Pick(Player p, string text, List<string> options)
+        {
+            try { int i = await p.OptionBox(Localizer.DoStr(text), options); return i >= 0 && i < options.Count ? i : -1; }
+            catch (Exception e) { CompaniesPlugin.Note("menu pop-up failed: " + e.Message); return -1; }
+        }
+        static async Task<string> Ask(Player p, string question, string preset = "")
+        {
+            try { var s = await p.InputString(Localizer.DoStr(question), Localizer.DoStr(preset)); return string.IsNullOrWhiteSpace(s) ? null : s.Trim(); }
+            catch { return null; }
+        }
+        static async Task<double?> Number(Player p, string text, string unit, double preset, double min, double max, bool whole)
+        {
+            try
+            {
+                float v = await p.PopupNumberBox(text, unit, "OK", (int)Math.Round(Math.Min(max, Math.Max(min, preset))), new Eco.Shared.Math.Range((float)min, (float)max), whole);
+                if (float.IsNaN(v) || v < min - 1e-6 || v > max + 1e-6) return null;
+                return Math.Round(v, 2);
+            }
+            catch { return null; }
+        }
+        static async Task<bool> Confirm(Player p, string text) { try { return await p.ConfirmBox(Localizer.DoStr(text)); } catch { return false; } }
+        static void Say(Player p, string text) { try { p.InfoBoxLocStr(text); } catch { } }
+        static void Panel(Player p, string title, string text) { try { p.OpenInfoPanel(title, text, "LiberianiaCompanies"); } catch { } }
+        static string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+
+        static async Task<string> PickPlayer(Player p, string question)
+        {
+            var online = UserManager.Users.Where(u => u.IsOnline).Select(u => u.Name).OrderBy(n => n).Take(20).ToList();
+            var options = new List<string>(online) { "Someone who is offline (type the name)", "Cancel" };
+            int i = await Pick(p, question, options);
+            if (i < 0 || i == options.Count - 1) return null;
+            if (i < online.Count) return online[i];
+            var name = await Ask(p, "Type the player's name exactly:");
+            var found = name == null ? null : Companies.UserByName(name);
+            if (found == null) { if (name != null) Say(p, "No player with that name."); return null; }
+            return found.Name;
+        }
+
+        // ---------- main menu ----------
+        static async Task Main(Player p, User user)
+        {
+            var later = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // invitations the player wants to decide on later: asked once per menu
+            while (true)
+            {
+                List<Company> mine; int open; List<string> invites;
+                lock (CompaniesPlugin.Lock)
+                {
+                    mine = CompaniesPlugin.Data.Companies.Where(c => !c.Closed && Involved(c, user)).OrderBy(c => c.Name).ToList();
+                    open = VotableProposals(user).Count;
+                    invites = Companies.InvitesFor(user).Where(n => !later.Contains(n)).ToList();
+                }
+                if (invites.Count > 0) { later.Add(invites[0]); await InviteWizard(p, user, invites[0]); continue; }
+                var options = new List<string>();
+                foreach (var c in mine) options.Add(c.Name);
+                int first = options.Count;
+                options.Add("Found a company");
+                options.Add("Ask to join a company");
+                options.Add("All companies");
+                options.Add("Vote on proposals (" + open + " open)");
+                options.Add("How wages work");
+                options.Add("The legal forms");
+                bool feedback = !string.IsNullOrWhiteSpace(S.FeedbackText);
+                if (feedback) options.Add("Give feedback on this test");
+                options.Add("Close");
+                int i = await Pick(p, "<b>Companies</b>\n" + (mine.Count == 0 ? "You are not part of a company yet." : "Choose one of your companies, or:"), options);
+                if (i < 0 || i == options.Count - 1) return;
+                if (i < first) { await CompanyMenu(p, user, mine[i].Name); continue; }
+                switch (i - first)
+                {
+                    case 0: await FoundWizard(p, user); break;
+                    case 1: await JoinWizard(p, user); break;
+                    case 2:
+                        {
+                            List<Company> all;
+                            lock (CompaniesPlugin.Lock) all = CompaniesPlugin.Data.Companies.Where(c => !c.Closed).OrderBy(c => c.Name).ToList();
+                            var items = all.Select(c => (c.Name + " · " + (Companies.Form(c.Form)?.DisplayName ?? c.Form) + " · board: " + string.Join(", ", c.Board), "Info",
+                                                         (Action<Player>)(pl => Panel(pl, c.Name, Companies.InfoText(c))))).ToList();
+                            if (all.Count == 0 || !NativeList.Show(user, "Companies", items)) CompaniesCommands.List(user);
+                            return;
+                        }
+                    case 3: await VoteWizard(p, user); break;
+                    case 4: CompaniesCommands.WageHelp(user); return;
+                    case 5: CompaniesCommands.Forms(user); return;
+                    case 6: if (feedback) Panel(p, "Feedback", S.FeedbackText); return;
+                }
+            }
+        }
+
+        static bool Involved(Company c, User u)
+        {
+            var f = Companies.Form(c.Form);
+            return Companies.IsBoard(c, u) || Companies.IsEmployee(c, u) || (f != null && Companies.IsMember(c, f, u));
+        }
+
+        static List<Proposal> VotableProposals(User user)
+        {
+            var result = new List<Proposal>();
+            foreach (var pr in CompaniesPlugin.Data.Proposals.Where(x => !x.Done))
+            {
+                var c = CompaniesPlugin.Data.Companies.FirstOrDefault(x => x.Id == pr.CompanyId && !x.Closed);
+                var f = c == null ? null : Companies.Form(c.Form);
+                if (c != null && f != null && LegalFormRules.Votes(f, Companies.Holdings(c, f), c.Board).ContainsKey(user.Name)) result.Add(pr);
+            }
+            return result;
+        }
+
+        static string ProposalLine(Proposal pr)
+        {
+            var c = CompaniesPlugin.Data.Companies.FirstOrDefault(x => x.Id == pr.CompanyId);
+            return "#" + pr.Id + " " + (c?.Name ?? "?") + ": " + pr.What + " " + pr.A + (pr.Amount > 0 ? " " + N(pr.Amount) : "") + (pr.Units > 0 ? " " + pr.Units + " units" : "") +
+                   " (" + pr.Ballots.Count(b => b.Value) + " yes, " + pr.Ballots.Count(b => !b.Value) + " no)";
+        }
+
+        static async Task VoteWizard(Player p, User user)
+        {
+            List<Proposal> list; List<string> lines;
+            lock (CompaniesPlugin.Lock) { list = VotableProposals(user); lines = list.Select(ProposalLine).ToList(); }
+            if (list.Count == 0) { Say(p, "Nothing to vote on."); return; }
+            lines.Add("Back");
+            int i = await Pick(p, "Which proposal?", lines);
+            if (i < 0 || i >= list.Count) return;
+            int v = await Pick(p, lines[i], new List<string> { "Vote yes", "Vote no", "Back" });
+            if (v == 0 || v == 1) Say(p, Companies.Vote(user, list[i].Id, v == 0));
+        }
+
+        static async Task FoundWizard(Player p, User user)
+        {
+            var forms = S.Forms.ToList();
+            var options = forms.Select(f => f.DisplayName).ToList(); options.Add("What do the forms mean?"); options.Add("Back");
+            int i = await Pick(p, "Which legal form?", options);
+            if (i == forms.Count) { CompaniesCommands.Forms(user); return; }
+            if (i < 0 || i > forms.Count) return;
+            var name = await Ask(p, "Name of the company (3 to 40 characters):");
+            if (name == null) return;
+            Say(p, Companies.Found(user, forms[i].Key, name, ""));
+        }
+
+        // ---------- one company ----------
+        static async Task CompanyMenu(Player p, User user, string companyName)
+        {
+            while (true)
+            {
+                bool board, member, employee, hasShares, pays; string header;
+                lock (CompaniesPlugin.Lock)
+                {
+                    var c = Companies.Find(companyName); var f = c == null ? null : Companies.Form(c.Form);
+                    if (c == null || f == null) return;
+                    board = Companies.IsBoard(c, user); member = Companies.IsMember(c, f, user); employee = Companies.IsEmployee(c, user);
+                    hasShares = f.HasShares; pays = f.Profit != ProfitRule.None;
+                    header = "<b>" + c.Name + "</b> (" + f.DisplayName + ")\n" + (string.IsNullOrEmpty(c.Currency) ? "" : "In the account: " + Companies.Money(Companies.Balance(c)) + " " + c.Currency + "\n") +
+                             "You are: " + string.Join(", ", new[] { board ? "board" : null, member ? "member" : null, employee ? "employee" : null }.Where(x => x != null));
+                }
+                bool decides = board || member;
+                var options = new List<string>(); var acts = new List<string>();
+                void Add(string text, string act) { options.Add(text); acts.Add(act); }
+                Add("Overview", "info");
+                if (S.WagesEnabled)
+                {
+                    Add("Wages: employees, rules and progress", "wages");
+                    if (decides) Add("Add a wage rule for someone", "wage");
+                    Add("Pay earned wages now", "payroll");
+                    if (board) Add("Make the deed I stand on company property", "deed");
+                    if (board) Add("Remove the deed I stand on from the company", "undeed");
+                    if (decides) Add("Remove someone's wage rules, or end their employment", "endwage");
+                    if (employee) Add("Quit my job here", "quit");
+                }
+                if (decides) Add("Members and board", "people");
+                if (S.FeesEnabled && (decides || member)) Add("Membership fee: rule, who paid, propose a change", "fees");
+                if (S.PayoutsEnabled && pays && decides) Add("Profit: payout, sharing rule, reserve", "profit");
+                if (S.UnitsEnabled && hasShares && member) Add("Hand units to someone", "units");
+                if (decides) Add("Change legal form or dissolve", "form");
+                if (member) Add("Leave this company", "leave");
+                Add("Back", "back");
+
+                int i = await Pick(p, header, options);
+                if (i < 0) return;
+                switch (acts[i])
+                {
+                    case "back": return;
+                    case "info": CompaniesCommands.Info(user, companyName); return;
+                    case "wages": CompaniesCommands.Wages(user, companyName); return;
+                    case "wage": await WageWizard(p, user, companyName); break;
+                    case "payroll": Say(p, Companies.Payroll(user, companyName)); break;
+                    case "deed": Say(p, Companies.DeedHere(user, companyName, true)); break;
+                    case "undeed": Say(p, Companies.DeedHere(user, companyName, false)); break;
+                    case "quit": if (await Confirm(p, "Stop working for " + companyName + "?")) Say(p, Companies.Quit(user, companyName)); break;
+                    case "leave": if (await Confirm(p, "Leave " + companyName + "?")) Say(p, Companies.Leave(user, companyName)); break;
+                    case "endwage": await EndWageWizard(p, user, companyName); break;
+                    case "people": await PeopleWizard(p, user, companyName); break;
+                    case "fees": if (await FeeWizard(p, user, companyName, decides)) return; break;
+                    case "profit": await ProfitWizard(p, user, companyName); break;
+                    case "units":
+                    {
+                        var to = await PickPlayer(p, "Hand units to whom?"); if (to == null) break;
+                        var n = await Number(p, "How many units?", "units", 1, 1, 1000000, true); if (n == null) break;
+                        Say(p, Companies.Transfer(user, companyName, to, (long)n.Value));
+                        break;
+                    }
+                    case "form":
+                    {
+                        var forms = S.Forms.ToList();
+                        var o = forms.Select(f => "Change into: " + f.DisplayName).ToList(); o.Add("Dissolve the company"); o.Add("Back");
+                        int k = await Pick(p, "This becomes a proposal the company votes on.", o);
+                        if (k >= 0 && k < forms.Count) Say(p, Companies.Simple(user, companyName, Decision.ChangeForm, "form", forms[k].Key, 0, "change the legal form to " + forms[k].Key, false));
+                        else if (k == forms.Count && await Confirm(p, "Propose to dissolve " + companyName + "?")) Say(p, Companies.Simple(user, companyName, Decision.Dissolve, "dissolve", "", 0, "dissolve the company", false));
+                        break;
+                    }
+                }
+            }
+        }
+
+        // ---------- wage rule, step by step ----------
+        static async Task WageWizard(Player p, User user, string company)
+        {
+            var who = await PickPlayer(p, "<b>New wage rule</b>\nStep 1 of 5: for whom?");
+            if (who == null) return;
+
+            int t = await Pick(p, "Step 2 of 5: which time counts?", new List<string> { "Time online", "Time offline", "All time, online or not", "Cancel" });
+            if (t < 0 || t > 2) return;
+            var time = t == 0 ? WageTime.Online : t == 1 ? WageTime.Offline : WageTime.Always;
+
+            int per = await Pick(p, "Step 3 of 5: how long is one period?", new List<string> { "1 hour", "1 day (24 hours)", "1 week (168 hours)", "Another number of hours", "Cancel" });
+            double hours;
+            if (per == 0) hours = 1; else if (per == 1) hours = 24; else if (per == 2) hours = 168;
+            else if (per == 3) { var h = await Number(p, "Hours in one period:", "hours", 1, 1, 744, false); if (h == null) return; hours = Math.Max(0.05, h.Value); }
+            else return;
+
+            int kind = await Pick(p, "Step 4 of 5: what does one period pay?", new List<string>
+            {
+                "A fixed amount",
+                "A percentage of the money in the company account",
+                "A fixed amount plus a bonus for every action on company property",
+                "An amount by the share of the time spent on a company deed",
+                "I write the formula myself",
+                "Cancel",
+            });
+            string formula;
+            if (kind == 0) { var a = await Number(p, "Amount per period:", "per period", 10, 0, 1000000, false); if (a == null) return; formula = N(a.Value); }
+            else if (kind == 1)
+            {
+                var pc = await Number(p, "Percentage of the company's money per period:", "%", 1, 0, 100, false); if (pc == null) return;
+                var cap = await Number(p, "At most how much per period? (0 = no maximum)", "maximum", 0, 0, 1000000, false); if (cap == null) return;
+                formula = cap.Value > 0 ? "min(balance*" + N(pc.Value) + "%; " + N(cap.Value) + ")" : "balance*" + N(pc.Value) + "%";
+            }
+            else if (kind == 2)
+            {
+                var a = await Number(p, "Fixed amount per period:", "per period", 5, 0, 1000000, false); if (a == null) return;
+                var b = await Number(p, "Bonus per action (in hundredths: 50 = 0.50):", "hundredths", 50, 0, 100000, true); if (b == null) return;
+                formula = N(a.Value) + " + actions*" + N(b.Value / 100.0);
+            }
+            else if (kind == 3) { var a = await Number(p, "Amount for a period spent fully on the deed:", "per period", 10, 0, 1000000, false); if (a == null) return; formula = N(a.Value) + "*deedshare"; }
+            else if (kind == 4)
+            {
+                formula = await Ask(p, "Formula for one period. Values: " + string.Join(", ", WageFormula.Values.Keys) + ". Also + - * / ( ) % min(a; b) max(a; b).", "10");
+                if (formula == null) return;
+                var bad = WageFormula.Check(formula);
+                if (bad != null) { Say(p, "That formula does not work: " + bad); return; }
+            }
+            else return;
+
+            var rule = new WageRule { Time = time, PerHours = Math.Round(hours, 2), Formula = formula };
+            var conditions = new List<string>();
+            if (time != WageTime.Offline)
+            {
+                int c = await Pick(p, "Step 5 of 5: any conditions?", new List<string>
+                {
+                    "No conditions",
+                    "Only time on a company deed counts",
+                    "Only pays with a minimum number of actions on company property",
+                    "Both: on the deed, and a minimum number of actions",
+                    "Cancel",
+                });
+                if (c < 0 || c > 3) return;
+                if (c == 1 || c == 3) conditions.Add("deed");
+                if (c == 2 || c == 3) { var n = await Number(p, "Minimum number of actions per period:", "actions", 3, 1, 100000, true); if (n == null) return; conditions.Add("actions=" + (int)n.Value); }
+            }
+            var capDay = await Number(p, "At most how much per day for this rule? (0 = no maximum)", "per day", 0, 0, 1000000, false);
+            if (capDay == null) return;
+            if (capDay.Value > 0) conditions.Add("cap=" + N(capDay.Value));
+            string conditionText = string.Join(" ", conditions);
+            var wrong = WageRules.ReadConditions(conditionText, rule);
+            if (wrong != null) { Say(p, wrong); return; }
+
+            string currency; lock (CompaniesPlugin.Lock) { currency = Companies.Find(company)?.Currency ?? ""; }
+            if (!await Confirm(p, "<b>" + who + "</b> at " + company + ":\n" + rule.Describe(currency) + "\n\nPropose this wage rule?")) return;
+            string payload = rule.Time + "|" + rule.PerHours.ToString(CultureInfo.InvariantCulture) + "|" + rule.Formula + "|" + conditionText;
+            Say(p, Companies.Wage(user, company, who, payload, rule));
+        }
+
+        static async Task EndWageWizard(Player p, User user, string company)
+        {
+            List<string> names;
+            lock (CompaniesPlugin.Lock) { names = Companies.Find(company)?.Employees.Select(e => e.Name).ToList() ?? new List<string>(); }
+            if (names.Count == 0) { Say(p, "No employees."); return; }
+            var options = new List<string>(names) { "Back" };
+            int i = await Pick(p, "Which employee?", options);
+            if (i < 0 || i >= names.Count) return;
+            int k = await Pick(p, names[i], new List<string> { "Propose to remove all wage rules (stays employed)", "Propose to end the employment", "Back" });
+            if (k == 0) Say(p, Companies.Simple(user, company, Decision.Board, "wageclear", names[i], 0, "remove the wage rules of " + names[i], false));
+            if (k == 1) Say(p, Companies.Simple(user, company, Decision.Board, "fire", names[i], 0, "end the employment of " + names[i], false));
+        }
+
+        static async Task PeopleWizard(Player p, User user, string company)
+        {
+            int k = await Pick(p, "Members and board of " + company, new List<string> { "Invite a new member (they accept themselves)", "Propose someone for the board", "Propose to remove someone from the board", "Propose the buy-in for new members", "Back" });
+            if (k < 0 || k > 3) return;
+            if (k == 3) { var a = await Number(p, "Buy-in per unit:", "per unit", 0, 0, 1000000, false); if (a != null) Say(p, Companies.Simple(user, company, Decision.Ordinary, "buyin", "", a.Value, "set the buy-in to " + N(a.Value), false)); return; }
+            var who = await PickPlayer(p, "Who?"); if (who == null) return;
+            if (k == 0) Say(p, Companies.Admit(user, company, who));
+            else Say(p, Companies.Simple(user, company, Decision.Board, k == 1 ? "board-add" : "board-remove", who, 0, (k == 1 ? "add " : "remove ") + who + (k == 1 ? " to" : " from") + " the board", false));
+        }
+
+        // ---------- joining and membership fees ----------
+        static async Task InviteWizard(Player p, User user, string company)
+        {
+            string cost;
+            lock (CompaniesPlugin.Lock) { var c = Companies.Find(company); var f = c == null ? null : Companies.Form(c.Form); if (c == null || f == null) return; cost = "<b>" + c.Name + "</b> (" + f.DisplayName + ") invites you to become a member.\n" + Companies.JoinCostText(c, f); }
+            int k = await Pick(p, cost, new List<string> { "Accept: become a member", "Decline", "Decide later" });
+            if (k == 0) Say(p, Companies.AnswerInvite(user, company, true));
+            else if (k == 1) Say(p, Companies.AnswerInvite(user, company, false));
+        }
+
+        static async Task JoinWizard(Player p, User user)
+        {
+            List<string> names; var texts = new List<string>();
+            lock (CompaniesPlugin.Lock)
+            {
+                var list = CompaniesPlugin.Data.Companies.Where(c => !c.Closed && !Involved(c, user)).OrderBy(c => c.Name).Take(20).ToList();
+                names = list.Select(c => c.Name).ToList();
+                foreach (var c in list) { var f = Companies.Form(c.Form); texts.Add(c.Name + " (" + (f?.DisplayName ?? c.Form) + ")"); }
+            }
+            if (names.Count == 0) { Say(p, "There is no company you could join yet."); return; }
+            texts.Add("Back");
+            int i = await Pick(p, "Ask to join which company?", texts);
+            if (i < 0 || i >= names.Count) return;
+            string cost;
+            lock (CompaniesPlugin.Lock) { var c = Companies.Find(names[i]); var f = c == null ? null : Companies.Form(c.Form); if (c == null || f == null) return; cost = Companies.JoinCostText(c, f); }
+            if (!await Confirm(p, "Ask to join " + names[i] + "?\n" + cost + "\nWhere joining is not open, the members vote first.")) return;
+            Say(p, Companies.Admit(user, names[i], user.Name));
+        }
+
+        /// <summary>Returns true when a panel was opened (the menu then closes so the panel can be read).</summary>
+        static async Task<bool> FeeWizard(Player p, User user, string company, bool decides)
+        {
+            var options = new List<string> { "See the fee and what every member paid" };
+            if (decides) options.Add("Propose what membership costs");
+            options.Add("Back");
+            int k = await Pick(p, "Membership fee of " + company + ".\nMembership costs [amount] [once | every period]. The members decide it by vote; an increase is a new vote.", options);
+            if (k == 0) { CompaniesCommands.Fees(user, company); return true; }
+            if (!decides || k != 1) return false;
+            var amount = await Number(p, "What does membership cost? (0 = no fee)", "amount", 10, 0, 100000000, false);
+            if (amount == null) return false;
+            bool periodic = false; double hours = 168;
+            if (amount.Value > 0)
+            {
+                int kind = await Pick(p, "Paid how?", new List<string> { "Once, when someone joins", "Every period, by every member", "Back" });
+                if (kind < 0 || kind > 1) return false;
+                periodic = kind == 1;
+                if (periodic)
+                {
+                    int per = await Pick(p, "How long is one period?", new List<string> { "A day", "A week", "30 days", "Another number of hours", "Back" });
+                    if (per < 0 || per > 3) return false;
+                    if (per == 0) hours = 24; else if (per == 1) hours = 168; else if (per == 2) hours = 720;
+                    else { var h = await Number(p, "Hours per period:", "hours", 48, 1, 8760, false); if (h == null) return false; hours = h.Value; }
+                }
+            }
+            var rule = new FeeRule { Amount = amount.Value, Periodic = periodic, PeriodHours = hours };
+            if (!await Confirm(p, "Propose this to the members of " + company + "?\n<b>Membership: " + rule.Describe(Companies.CurrencyOf(company)) + "</b>")) return false;
+            Say(p, Companies.Fee(user, company, amount.Value, periodic, hours));
+            return false;
+        }
+
+        static async Task ProfitWizard(Player p, User user, string company)
+        {
+            int k = await Pick(p, "Profit of " + company + ". Each choice becomes a proposal.", new List<string> { "Pay out an amount to the members", "Change how profit is shared", "Change the share that stays behind as reserve", "Back" });
+            if (k == 0) { var a = await Number(p, "Amount to pay out:", "amount", 100, 1, 100000000, false); if (a != null) Say(p, Companies.Payout(user, company, a.Value, "")); }
+            else if (k == 1)
+            {
+                int r = await Pick(p, "Share profit:", new List<string> { "By units held", "Equally per member", "By wages received since the last payout", "Back" });
+                if (r >= 0 && r <= 2) CompaniesCommands.ProfitRule(user, company, r == 0 ? "pershare" : r == 1 ? "equal" : "wages");
+            }
+            else if (k == 2) { var a = await Number(p, "Percentage of every payout that stays in the company:", "%", 20, 0, 100, true); if (a != null) Say(p, Companies.Simple(user, company, Decision.Dividend, "reserve", "", a.Value, "keep " + N(a.Value) + " % of every payout as reserve", false)); }
+        }
+    }
+
+    /// <summary>Eco's own list window (ViewEditor + ButtonList, as the game uses for registrar lists). Returns false when it cannot be shown.</summary>
+    public static class NativeList
+    {
+        public static bool Show(User user, string title, List<(string Text, string Button, Action<Player> Act)> items)
+        {
+            if (user?.Player?.Client == null) return false; // only for players who are online
+            try
+            {
+                var list = new Eco.Gameplay.UI.ButtonList();
+                list.Title = Localizer.NotLocalizedStr(title);
+                list.List.Set(items.Select(i => new Eco.Gameplay.UI.ButtonListEntry { Title = Localizer.NotLocalizedStr(i.Text), ButtonText = i.Button, Handle = i.Act }).ToList());
+                list.ApplyClickedEvent = (pl, o) => { try { Eco.Gameplay.Systems.ViewEditor.CloseForUser(user, Eco.Gameplay.Systems.ViewEditor.WindowType.Simple); ((o as Eco.Gameplay.UI.ButtonListEntry)?.Handle as Action<Player>)?.Invoke(pl); } catch (Exception e) { CompaniesPlugin.Note("list click failed: " + e.Message); } };
+                list.DeletedClickedEvent = (pl, o) => { };
+                list.SecondaryClickedEvent = (pl, o) => { };
+                Eco.Gameplay.Systems.ViewEditor.Edit(user, list, null, null, string.Empty, null, title, Eco.Gameplay.Systems.ViewEditor.WindowType.Simple);
+                return true;
+            }
+            catch (Exception e) { CompaniesPlugin.Note("list window failed, using the chat list: " + e.Message); return false; }
+        }
+    }
+}

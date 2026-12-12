@@ -1,0 +1,53 @@
+using System; using System.Collections.Generic; using LiberianiaCompanies;
+int fail=0; void Check(string n,bool ok){ Console.WriteLine((ok?"ok   ":"FAIL ")+n); if(!ok) fail++; }
+var co=new Dictionary<string,double>{{"balance",1000},{"employees",2},{"members",3}};
+double E(string f){ var v=new Dictionary<string,double>(StringComparer.OrdinalIgnoreCase){{"hours",1},{"deedshare",0.5},{"actions",4},{"balance",1000},{"employees",2},{"members",3}}; return WageFormula.TryEval(f,v,out var x,out _)?x:double.NaN; }
+Check("fixed 10", E("10")==10);
+Check("precedence 2+3*4=14", E("2+3*4")==14);
+Check("brackets (2+3)*4=20", E("(2+3)*4")==20);
+Check("percent balance*1% = 10", E("balance * 1%")==10);
+Check("bonus 5 + actions*0.5 = 7", E("5 + actions*0.5")==7);
+Check("deedshare 10*deedshare=5", E("10*deedshare")==5);
+Check("min cap min(balance*5%, 20)=20", E("min(balance*5%, 20)")==20);
+Check("max(1, actions-10)=1", E("max(1, actions-10)")==1);
+Check("negative -2+5=3", E("-2+5")==3);
+Check("unknown value rejected", WageFormula.Check("salary*2")!=null);
+Check("syntax error rejected", WageFormula.Check("5 +")!=null && WageFormula.Check("(5")!=null && WageFormula.Check("5 5")!=null);
+Check("division by zero rejected", WageFormula.Check("5/0")!=null);
+Check("good formula accepted", WageFormula.Check("min(balance*1%, 50) + actions")==null);
+// online hourly
+var r=new WageRule{Time=WageTime.Online,PerHours=1,Formula="10"}; var p=new WageProgress();
+double got=0; for(int i=0;i<59;i++) got+=WageRules.Advance(r,p,60,true,false,0,co,"d1");
+Check("59 online minutes: nothing yet", got==0);
+got+=WageRules.Advance(r,p,60,true,false,0,co,"d1"); Check("60th minute pays 10", got==10);
+Check("offline time does not fill an online rule", WageRules.Advance(r,p,7200,false,false,0,co,"d1")==0 && p.Seconds<1);
+// offline rule
+var ro=new WageRule{Time=WageTime.Offline,PerHours=24,Formula="5"}; var po=new WageProgress();
+Check("24 offline hours pay 5, online ignored", WageRules.Advance(ro,po,86400,false,false,0,co,"d1")==5 && WageRules.Advance(ro,po,86400,true,false,0,co,"d2")==0);
+// always, several periods at once
+var ra=new WageRule{Time=WageTime.Always,PerHours=1,Formula="2"}; var pa=new WageProgress();
+Check("3.5 hours in one slice pay 3 periods, half an hour carried", WageRules.Advance(ra,pa,12600,false,false,0,co,"d1")==6 && Math.Abs(pa.Seconds-1800)<1);
+// deed only
+var rd=new WageRule{Time=WageTime.Online,PerHours=1,Formula="8",OnlyOnCompanyDeed=true}; var pd=new WageProgress();
+Check("an hour online away from the deed pays nothing", WageRules.Advance(rd,pd,3600,true,false,0,co,"d1")==0);
+Check("an hour on the deed pays 8", WageRules.Advance(rd,pd,3600,true,true,0,co,"d1")==8);
+// deedshare formula
+var rs=new WageRule{Time=WageTime.Online,PerHours=1,Formula="10*deedshare"}; var ps=new WageProgress();
+WageRules.Advance(rs,ps,1800,true,true,0,co,"d1"); Check("half the hour on the deed pays 5", WageRules.Advance(rs,ps,1800,true,false,0,co,"d1")==5);
+// actions condition and bonus
+var rc=new WageRule{Time=WageTime.Online,PerHours=1,Formula="4 + actions*0.5",MinActions=3}; var pc=new WageProgress();
+Check("too few actions: period pays nothing", WageRules.Advance(rc,pc,3600,true,true,2,co,"d1")==0);
+Check("actions reset per period; 6 actions pay 4+3=7", WageRules.Advance(rc,pc,3600,true,true,6,co,"d1")==7);
+// percentage of balance
+var rb=new WageRule{Time=WageTime.Always,PerHours=24,Formula="balance * 1%"}; var pb=new WageProgress();
+Check("1% of 1000 per day = 10", WageRules.Advance(rb,pb,86400,true,false,0,co,"d1")==10);
+// daily cap
+var rk=new WageRule{Time=WageTime.Online,PerHours=1,Formula="10",MaxPerDay=25}; var pk=new WageProgress();
+double day=0; for(int i=0;i<4;i++) day+=WageRules.Advance(rk,pk,3600,true,false,0,co,"d1");
+Check("cap 25 per day: four hours pay 25", day==25);
+Check("next day the cap starts again", WageRules.Advance(rk,pk,3600,true,false,0,co,"d2")==10);
+// conditions text
+var rt=new WageRule(); Check("conditions parse", WageRules.ReadConditions("deed actions=5 cap=100",rt)==null && rt.OnlyOnCompanyDeed && rt.MinActions==5 && rt.MaxPerDay==100);
+Check("bad condition rejected", WageRules.ReadConditions("banana",new WageRule())!=null);
+Check("describe", new WageRule{Time=WageTime.Online,PerHours=1,Formula="10",OnlyOnCompanyDeed=true,MinActions=3}.Describe("Lib").Contains("per hour online on a company deed: 10 Lib"));
+Console.WriteLine(fail==0?"ALL PASSED":fail+" FAILED");
