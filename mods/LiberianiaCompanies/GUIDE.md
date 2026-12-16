@@ -75,6 +75,16 @@ Your company > **Membership fee** > **Propose what membership costs**: amount, o
 
 Forms where you join by vote or freely: cooperative, association, foundation. In a partnership or private company you join by receiving units (that module comes later).
 
+## 3c. Activities: hotel, flats, shop (new in 0.7.0)
+- The legal form says **how** the company is run. An activity says **what** it does. One company can have several.
+- The board adds one in the menu: **Activities → Add an activity**. Give it a name, for example the name of your hotel.
+- Stand on the deed of the hotel and choose **Add the deed I stand on**.
+- Rent and move-in fees are normal Eco settings on the deed (Residency). The mod does not change them.
+- **Let the company account receive the rent**: the rent of the deeds you own then goes to the company. It counts for wages and payouts like any other income.
+- Residents get the Eco title **"<activity> Guests"** (hotel) or **"<activity> Tenants"** (flats) within 5 minutes. Give that title access to the doors and beds of the hotel, and nothing else.
+- A casino of Liberiania Casino that you open with the company account shows up here by itself.
+- Strange Loop Games is working on Hotel and Flat residency types. When they arrive, the overview shows the type per deed.
+
 ## 4. Voting
 **Vote on proposals** in the main menu shows what you can vote on. A proposal is decided at once when the outcome can no longer change; otherwise after 48 hours, by the votes that were cast.
 

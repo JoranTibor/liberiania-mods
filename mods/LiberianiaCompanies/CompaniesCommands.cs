@@ -59,6 +59,7 @@ namespace LiberianiaCompanies
             sb.AppendLine("/company wagehelp: how wage rules work;  /company wage ...: propose a wage rule;  /company hire <company>, <player>, <amount per day>: the simple version");
             sb.AppendLine("/company wages <company>: employees, rules and progress;  /company deed <company>: register the deed you stand on");
             sb.AppendLine("/company wageclear, /company fire: propose to end rules or employment;  /company payroll <company>: pay now;  /company quit <company>: stop working there");
+            sb.AppendLine("/company activities <company>: what the company does (hotel, flats, shop, casino);  board: /company activity <company>, <hotel|flats|shop|other>, <name>;  /company activitydeed|activityundeed <company>, <activity>: the deed you stand on;  /company rentto <company>, <activity>: rent to the company account;  /company activityremove <company>, <activity>");
             sb.AppendLine("/company board <company>, <player>, add|remove: propose a change of the board");
             sb.AppendLine("/company form <company>, <new form>: propose to change the legal form");
             sb.AppendLine("/company dissolve <company>: propose to dissolve");
@@ -234,6 +235,31 @@ namespace LiberianiaCompanies
 
         [ChatSubCommand("Company", "Remove the deed you stand on from the company: /company undeed <company>", ChatAuthorizationLevel.User)]
         public static void Undeed(User user, string company) { if (Blocked(user)) return; Say(user, Companies.DeedHere(user, company, false)); }
+
+        // ---------- activities (0.7.0) ----------
+        [ChatSubCommand("Company", "What a company does (hotel, flats, shop, casino), with deeds, residents and rent: /company activities <company>", ChatAuthorizationLevel.User)]
+        public static void Activities(User user, string company)
+        {
+            if (Blocked(user)) return;
+            string text;
+            lock (CompaniesPlugin.Lock) { var c = Companies.Find(company); text = c == null ? null : Companies.ActivitiesText(c); }
+            if (text == null) Say(user, "No company with that name. See /company list."); else Panel(user, "Activities", text);
+        }
+
+        [ChatSubCommand("Company", "Board: add an activity: /company activity <company>, <hotel|flats|shop|other>, <name>", ChatAuthorizationLevel.User)]
+        public static void Activity(User user, string company, string kind, string name) { if (Blocked(user)) return; Say(user, Companies.AddActivity(user, company, kind, name)); }
+
+        [ChatSubCommand("Company", "Board: add the deed you stand on to an activity: /company activitydeed <company>, <activity>", ChatAuthorizationLevel.User)]
+        public static void ActivityDeed(User user, string company, string activity) { if (Blocked(user)) return; Say(user, Companies.ActivityDeedHere(user, company, activity, true)); }
+
+        [ChatSubCommand("Company", "Board: take the deed you stand on out of an activity: /company activityundeed <company>, <activity>", ChatAuthorizationLevel.User)]
+        public static void ActivityUndeed(User user, string company, string activity) { if (Blocked(user)) return; Say(user, Companies.ActivityDeedHere(user, company, activity, false)); }
+
+        [ChatSubCommand("Company", "Board: let the company account receive the rent of an activity's deeds: /company rentto <company>, <activity>", ChatAuthorizationLevel.User)]
+        public static void RentTo(User user, string company, string activity) { if (Blocked(user)) return; Say(user, Companies.RentToCompany(user, company, activity)); }
+
+        [ChatSubCommand("Company", "Board: remove an activity: /company activityremove <company>, <activity>", ChatAuthorizationLevel.User)]
+        public static void ActivityRemove(User user, string company, string activity) { if (Blocked(user)) return; Say(user, Companies.RemoveActivity(user, company, activity)); }
 
         [ChatSubCommand("Company", "Propose to end someone's employment: /company fire <company>, <player>", ChatAuthorizationLevel.User)]
         public static void Fire(User user, string company, string player) { if (Blocked(user)) return; Say(user, Companies.Simple(user, company, Decision.Board, "fire", (player ?? "").Trim(), 0, "end the employment of " + player, false)); }

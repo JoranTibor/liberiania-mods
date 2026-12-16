@@ -1,4 +1,4 @@
-# Liberiania Companies (light) 0.6.0 - test version
+# Liberiania Companies (light) 0.7.0 - test version
 
 Companies as a choice players make: a name, an ordinary Eco bank account and a list of members. The **legal form** sets the rules: who can join, who decides, how profit is shared and who is liable. Built for Eco 0.14.3.
 
@@ -24,6 +24,7 @@ This is our own light test version of the ideas we worked out for EcoKapitalismu
 - **Units** can be handed over within the rules: not at all (cooperative), after a vote (partnership), or to outsiders only after the members agreed (private company).
 - **Changing form and dissolving** by vote, with the majorities of the form.
 - **Eco titles (0.6.0).** Every company is also two ordinary Eco titles: "<name> Board" (the board) and "<name> Staff" (employees, unit holders and board), kept in step automatically. Use them like any title: access on deeds, stores and doors, in laws and elections. The Board title also manages the company bank account. A dissolved company leaves its titles empty. Setting `UseEcoTitles` (on).
+- **Activities (0.7.0).** The legal form says *how* a company is run; an activity says *what* it does: a hotel, rented flats, a shop or something else. One company can run several. The board adds an activity and the deeds that belong to it. Hotels and flats use normal Eco rent (deed > residency: rent, move-in fee, residents); the mod adds no rent system. It shows residents and rent per deed, keeps an Eco title "<activity> Guests" (hotel) or "<activity> Tenants" (flats) in step with the residents (give it access to doors and beds), and on request of the board lets the company account receive the rent. A casino from **Liberiania Casino** that uses the company account shows up as an activity by itself. Ready for the Hotel/Flat residency types Strange Loop Games is working on: when they arrive, the type is shown. Setting `ActivitiesEnabled` (on).
 
 ## What it does not do (yet)
 No exchange, no public company, no bank, no law actions. Those exist as tested rule code and come after this version has run on a server.
@@ -36,7 +37,7 @@ No exchange, no public company, no bank, no law actions. Those exist as tested r
 - **Trust, not protection.** The board manages the company's bank account and can move the money. That is intended.
 
 ## Install
-Copy the folder to `Mods/UserCode/LiberianiaCompanies/` and restart the server. Start log: `[LiberianiaCompanies] 0.6.0 loaded: off, admins only, 0 companies, 6 legal forms.`
+Copy the folder to `Mods/UserCode/LiberianiaCompanies/` and restart the server. Start log: `[LiberianiaCompanies] 0.7.0 loaded: off, admins only, 0 companies, 6 legal forms.`
 
 ## Commands
 | Command | What |
@@ -59,6 +60,11 @@ Copy the folder to `Mods/UserCode/LiberianiaCompanies/` and restart the server. 
 | `/company deed <company>`, `/company undeed <company>` | register the deed you stand on as company property |
 | `/company wageclear`, `/company fire`, `/company quit` | end rules or employment |
 | `/company payroll <company>` | pay earned wages now |
+| `/company activities <company>` | what the company does: deeds, residents, rent, casinos |
+| `/company activity <company>, <hotel\|flats\|shop\|other>, <name>` | board: add an activity |
+| `/company activitydeed <company>, <activity>`, `/company activityundeed ...` | board: the deed you stand on joins or leaves the activity |
+| `/company rentto <company>, <activity>` | board: the company account receives the rent of the activity's deeds (deeds you own) |
+| `/company activityremove <company>, <activity>` | board: remove an activity (its deeds stay company property) |
 | `/company board <company>, <player>, add\|remove` | propose a board change |
 | `/company form <company>, <new form>` | propose a change of legal form |
 | `/company dissolve <company>` | propose to dissolve |
@@ -67,7 +73,7 @@ Copy the folder to `Mods/UserCode/LiberianiaCompanies/` and restart the server. 
 | `/companyadmin enable on\|off`, `open on\|off`, `module <wages\|payouts\|units\|fees>, on\|off`, `close <company>` | admin |
 
 ## Settings (`Configs/LiberianiaCompanies.eco`)
-`Enabled`, `AdminsOnly`, `RegistrarObjectTypes` (empty list = no building needed), `InitialUnits` (100), `MaxCompaniesPerFounder` (0 = no limit), `VoteHours` (48), `FeedbackText` (shown in the menu and in the help: where players leave feedback), `WagesEnabled`, `PayoutsEnabled`, `UnitsEnabled`, `FeesEnabled`, `FeesPauseAfterAbsentDays` (14), `PayrollHours` (1), `WagePausesAfterAbsentDays` (14), `SampleSeconds` (60) and `Forms`: the full rule set of every legal form. Change a rule, add a form or remove one, and restart. A config file that only sets a few values is fine (for example `{"Enabled": true, "AdminsOnly": false}`): the rest gets its default. Data: `Configs/LiberianiaCompaniesData.eco`.
+`Enabled`, `AdminsOnly`, `RegistrarObjectTypes` (empty list = no building needed), `InitialUnits` (100), `MaxCompaniesPerFounder` (0 = no limit), `VoteHours` (48), `FeedbackText` (shown in the menu and in the help: where players leave feedback), `WagesEnabled`, `PayoutsEnabled`, `UnitsEnabled`, `FeesEnabled`, `FeesPauseAfterAbsentDays` (14), `PayrollHours` (1), `WagePausesAfterAbsentDays` (14), `SampleSeconds` (60), `UseEcoTitles` (true), `ActivitiesEnabled` (true) and `Forms`: the full rule set of every legal form. Change a rule, add a form or remove one, and restart. A config file that only sets a few values is fine (for example `{"Enabled": true, "AdminsOnly": false}`): the rest gets its default. Data: `Configs/LiberianiaCompaniesData.eco`.
 
 ## Test script, step 1: wages (two players, about 30 minutes)
 The same script with the menu route and the expected results is in `GUIDE.md`.
@@ -104,6 +110,9 @@ Made for Liberiania [Sv Liber], a long-term never-wiped Eco server. Discord: htt
 Open source: https://github.com/JoranTibor/liberiania-mods/tree/main/mods/LiberianiaCompanies
 
 ## Changelog
+- 0.7.0-beta: activities next to the legal form: hotel, flats, shop, other; casinos of Liberiania Casino are shown by themselves.
+  Per deed: residents, rent, move-in fee and who receives the rent; "<activity> Guests"/"Tenants" Eco title for the residents;
+  the board can let the company account receive the rent. Ready for the coming Hotel/Flat residency types.
 - 0.6.0-beta: every company is also two Eco titles ("<name> Board", "<name> Staff"), kept in step; the Board title manages the company
   account. "All companies" opens in Eco's own list window. Works with Liberiania Casino: a company can own a casino.
 - 0.5.1-beta: `/companies` opens the menu (plain `/company` shows Eco's sub command list).

@@ -1,4 +1,5 @@
-// Liberiania Companies (light) 0.6.0 - test version. 0.6.0: every company is also a pair of Eco titles (Board, Staff).
+// Liberiania Companies (light) 0.7.0 - test version. 0.6.0: every company is also a pair of Eco titles (Board, Staff).
+// 0.7.0: activities (hotel, flats, shop, other; casinos from Liberiania Casino) next to the legal form, see Activities.cs.
 // Companies as a choice: one register of units, legal forms as rule sets, decisions by vote, payouts by the form's rule.
 // Uses ordinary Eco bank accounts and Eco transfers only; nothing custom in the world save.
 // One light sampler (once a minute, only while companies have employees) counts online time, time on company deeds and actions for the wage rules.
@@ -57,6 +58,8 @@ namespace LiberianiaCompanies
         public string FeedbackText { get; set; } = "";
         /// <summary>Every company gets the Eco titles "&lt;name&gt; Board" and "&lt;name&gt; Staff", kept in step with the company (access to deeds and stores, laws, account permissions).</summary>
         public bool UseEcoTitles { get; set; } = true;
+        /// <summary>Activities (0.7.0): what a company does, such as a hotel, rented flats or a shop, with its deeds, residents and rent.</summary>
+        public bool ActivitiesEnabled { get; set; } = true;
         public List<LegalForm> Forms { get; set; }                // filled by Fill()
 
         /// <summary>Lists start empty and get their defaults here, after loading: a config that only sets a few values works, and saved lists are never doubled.</summary>
@@ -112,6 +115,8 @@ namespace LiberianiaCompanies
         /// <summary>Ids of the company's Eco titles ("Board" and "Staff"), 0 = not made yet.</summary>
         public int BoardTitleId { get; set; }
         public int StaffTitleId { get; set; }
+        /// <summary>What the company does (0.7.0): hotel, flats, shop, other. Casinos are shown from Liberiania Casino.</summary>
+        public List<Activity> Activities { get; set; } = new List<Activity>();
     }
 
     public class Employee
@@ -207,7 +212,7 @@ namespace LiberianiaCompanies
             catch (Exception e) { Note("wage sample failed: " + e.Message); }
         }
 
-        public const string Version = "0.6.0";
+        public const string Version = "0.7.0";
         public static CompaniesPlugin Obj;
         public static CompaniesSettings Settings = new CompaniesSettings().Fill();
         public static CompaniesData Data = new CompaniesData();
@@ -233,7 +238,7 @@ namespace LiberianiaCompanies
                 if (this.dataConfig.Config != null) Data = this.dataConfig.Config;
                 if (Data.Companies == null) Data.Companies = new List<Company>();
                 if (Data.Proposals == null) Data.Proposals = new List<Proposal>();
-                foreach (var c in Data.Companies) { if (c.Employees == null) c.Employees = new List<Employee>(); if (c.Deeds == null) c.Deeds = new List<int>(); if (c.Fee == null) c.Fee = new FeeRule(); if (c.Dues == null) c.Dues = new Dictionary<string, MemberDues>(); if (c.Invites == null) c.Invites = new List<string>(); }
+                foreach (var c in Data.Companies) { if (c.Employees == null) c.Employees = new List<Employee>(); if (c.Deeds == null) c.Deeds = new List<int>(); if (c.Fee == null) c.Fee = new FeeRule(); if (c.Dues == null) c.Dues = new Dictionary<string, MemberDues>(); if (c.Invites == null) c.Invites = new List<string>(); if (c.Activities == null) c.Activities = new List<Activity>(); foreach (var a in c.Activities) if (a.Deeds == null) a.Deeds = new List<int>(); }
                 Companies.RefreshEmployeeNames();
                 ActionUtil.AddListener(this);
                 UserManager.OnUserLoggedIn.Add(u => { try { Companies.PayOnLogin(u); } catch { } });
@@ -255,7 +260,7 @@ namespace LiberianiaCompanies
     }
 
     /// <summary>Everything the commands do. Methods return the text to show; all Eco calls are guarded so a failure is reported, never thrown.</summary>
-    public static class Companies
+    public static partial class Companies
     {
         static CompaniesSettings S => CompaniesPlugin.Settings;
         static CompaniesData D => CompaniesPlugin.Data;
@@ -1080,6 +1085,8 @@ namespace LiberianiaCompanies
             sb.AppendLine("Account: " + (a?.Name ?? "missing") + (string.IsNullOrEmpty(c.Currency) ? "" : ", " + Money(Balance(c)) + " " + c.Currency));
             sb.AppendLine("Board: " + string.Join(", ", c.Board));
             var titles = CompanyTitles.Describe(c); if (titles != "") sb.AppendLine(titles);
+            if (c.Activities.Count > 0 || CasinoLink.For(c).Count > 0)
+                sb.AppendLine("Activities: " + string.Join(", ", c.Activities.Select(x => x.Name + " (" + KindLabel(x.Kind) + ")").Concat(CasinoLink.For(c).Select(x => x.Name + " (Casino)"))) + ". Details: /company activities " + c.Name);
             if (f != null && f.HasShares)
             {
                 long all = c.Units.Values.Sum();

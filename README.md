@@ -33,7 +33,7 @@ A **living, never ending Eco world** (NL/ENG). Never wiped, no meteor, **your bu
 | [Draft Title Cleanup](mods/DraftTitleCleanup/) | 1.0.0 | [mod.io](https://mod.io/g/eco/m/draft-title-cleanup) | – |
 | [Fair Room Value](mods/FairRoomValue/) | 1.0.1 | [mod.io](https://mod.io/g/eco/m/fair-room-value) | – |
 | [Liberiania Casino (beta)](mods/LiberianiaCasino/) | 0.4.0-beta | [mod.io](https://mod.io/g/eco/m/liberiania-casino) | open test; optional: Liberiania Companies |
-| [Liberiania Companies (beta)](mods/LiberianiaCompanies/) | 0.6.0-beta | [mod.io](https://mod.io/g/eco/m/liberiania-companies) | open test |
+| [Liberiania Companies (beta)](mods/LiberianiaCompanies/) | 0.7.0-beta | [mod.io](https://mod.io/g/eco/m/liberiania-companies) | open test |
 | [Liberiania Rankings (beta)](mods/LiberianiaRankings/) | 1.2.0-beta | [mod.io](https://mod.io/g/eco/m/liberiania-rankings) | – |
 | [Market Stall Storage & Rules](mods/MarketStallAddon/) | 1.0.2 | [mod.io](https://mod.io/g/eco/m/market-stall-storage-rules-marketmod-add-on) | add-on: needs MarketMod by bushusuper; not together with Market Stalls Full |
 | [Market Stalls Full](mods/MarketStallsFull/) | 1.0.1 | [mod.io](https://mod.io/g/eco/m/market-stalls-full-marketmod-add-on) | add-on: needs MarketMod by bushusuper; not together with Storage & Rules |

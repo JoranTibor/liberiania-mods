@@ -165,6 +165,60 @@ namespace LiberianiaCompanies
             Say(p, Companies.Found(user, forms[i].Key, name, ""));
         }
 
+        // ---------- activities (0.7.0) ----------
+        static async Task ActivitiesWizard(Player p, User user, string companyName, bool board)
+        {
+            while (true)
+            {
+                List<string> names;
+                lock (CompaniesPlugin.Lock) { var c = Companies.Find(companyName); if (c == null) return; names = c.Activities.Select(a => a.Name).ToList(); }
+                var options = new List<string>(); var acts = new List<string>();
+                void Add(string text, string act) { options.Add(text); acts.Add(act); }
+                Add("Overview: deeds, residents, rent, casinos", "show");
+                if (board)
+                {
+                    Add("Add an activity", "add");
+                    if (names.Count > 0)
+                    {
+                        Add("Add the deed I stand on to an activity", "deed");
+                        Add("Take the deed I stand on out of an activity", "undeed");
+                        Add("Let the company account receive the rent", "rent");
+                        Add("Remove an activity", "remove");
+                    }
+                }
+                Add("Back", "back");
+                int i = await Pick(p, "Activities of " + companyName + ": what the company does. The legal form says how it is run.", options);
+                if (i < 0 || acts[i] == "back") return;
+                switch (acts[i])
+                {
+                    case "show": CompaniesCommands.Activities(user, companyName); return;
+                    case "add":
+                    {
+                        var kinds = Companies.ActivityKinds.ToList();
+                        var o = kinds.Select(Companies.KindLabel).ToList(); o.Add("A casino (opened with /casino)"); o.Add("Back");
+                        int k = await Pick(p, "What kind of activity?", o);
+                        if (k == kinds.Count) { Say(p, "Open a casino with /casino and choose the account of " + companyName + ". It then shows up here by itself."); break; }
+                        if (k < 0 || k > kinds.Count) break;
+                        var name = await Ask(p, "Name of the activity (3 to 40 characters), for example the name of the hotel:");
+                        if (name == null) break;
+                        Say(p, Companies.AddActivity(user, companyName, kinds[k], name));
+                        break;
+                    }
+                    default:
+                    {
+                        if (names.Count == 0) break;
+                        string pick = names.Count == 1 ? names[0] : null;
+                        if (pick == null) { var o = new List<string>(names) { "Back" }; int k = await Pick(p, "Which activity?", o); if (k < 0 || k >= names.Count) break; pick = names[k]; }
+                        if (acts[i] == "deed") Say(p, Companies.ActivityDeedHere(user, companyName, pick, true));
+                        else if (acts[i] == "undeed") Say(p, Companies.ActivityDeedHere(user, companyName, pick, false));
+                        else if (acts[i] == "rent") { if (await Confirm(p, "Let the account of " + companyName + " receive the rent of every deed of " + pick + " that you own?")) Say(p, Companies.RentToCompany(user, companyName, pick)); }
+                        else if (acts[i] == "remove") { if (await Confirm(p, "Remove the activity " + pick + "? Its deeds stay company property.")) Say(p, Companies.RemoveActivity(user, companyName, pick)); }
+                        break;
+                    }
+                }
+            }
+        }
+
         // ---------- one company ----------
         static async Task CompanyMenu(Player p, User user, string companyName)
         {
@@ -194,6 +248,7 @@ namespace LiberianiaCompanies
                     if (decides) Add("Remove someone's wage rules, or end their employment", "endwage");
                     if (employee) Add("Quit my job here", "quit");
                 }
+                if (S.ActivitiesEnabled) Add("Activities: hotel, flats, shop, casino", "activities");
                 if (decides) Add("Members and board", "people");
                 if (S.FeesEnabled && (decides || member)) Add("Membership fee: rule, who paid, propose a change", "fees");
                 if (S.PayoutsEnabled && pays && decides) Add("Profit: payout, sharing rule, reserve", "profit");
@@ -217,6 +272,7 @@ namespace LiberianiaCompanies
                     case "leave": if (await Confirm(p, "Leave " + companyName + "?")) Say(p, Companies.Leave(user, companyName)); break;
                     case "endwage": await EndWageWizard(p, user, companyName); break;
                     case "people": await PeopleWizard(p, user, companyName); break;
+                    case "activities": await ActivitiesWizard(p, user, companyName, board); break;
                     case "fees": if (await FeeWizard(p, user, companyName, decides)) return; break;
                     case "profit": await ProfitWizard(p, user, companyName); break;
                     case "units":

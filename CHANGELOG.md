@@ -2,6 +2,9 @@
 
 Newest first. The full history of each mod is in the README of its folder and on its mod.io page.
 
+## 2026-12-16
+- **Liberiania Companies 0.7.0-beta** – activities next to the legal form: a company can run a hotel, rented flats, a shop or a casino (from Liberiania Casino). Hotels and flats use normal Eco rent and residency; the mod shows residents and rent per deed, keeps an Eco title for the residents and can let the company account receive the rent. Ready for the coming Hotel/Flat residency types.
+
 ## 2026-12-12/13
 - **Liberiania Casino 0.4.0-beta** – "All lotteries" opens in Eco's own list window (one Open button per lottery). Earlier the same week: 0.2.0 (draw schedule, taxes through Eco laws, own bank account) and 0.3.0 (owner's share of the profit, optional link with Liberiania Companies). First public release on mod.io.
 - **Liberiania Companies 0.6.0-beta** – light companies mod: legal forms, wages, membership fees, voting; every company also gets Eco titles "<name> Board" and "<name> Staff", and the Board title manages the company account. First public release.

@@ -58,7 +58,7 @@ namespace LiberianiaCompanies
             if (c.Closed)
             {
                 // a closed company: empty its titles, keep them (players may still reference them)
-                foreach (var t in new[] { Get(c.BoardTitleId), Get(c.StaffTitleId) }.Where(t => t != null))
+                foreach (var t in new[] { Get(c.BoardTitleId), Get(c.StaffTitleId) }.Concat((c.Activities ?? new List<Activity>()).Select(a => Get(a.GuestsTitleId))).Where(t => t != null))
                     foreach (var u in t.DualPermissions.UserSet.ToUsers().ToList()) { t.DualPermissions.UserSet.Remove(u); changed = true; }
                 return changed;
             }
@@ -73,7 +73,23 @@ namespace LiberianiaCompanies
             // the board title also manages the company account (the individual board members stay too)
             var account = Companies.Account(c);
             if (account != null && board != null && !account.DualPermissions.ManagerSet.Contains(board)) { account.DualPermissions.ManagerSet.Add(board); changed = true; }
+            // 0.7.0: hotels and flats get a title for their residents ("<activity> Guests" or "<activity> Tenants"); the board manages it.
+            if (CompaniesPlugin.Settings.ActivitiesEnabled && c.Activities != null)
+                foreach (var a in c.Activities.Where(Companies.HasResidents))
+                {
+                    int gid = a.GuestsTitleId;
+                    var guests = Ensure(ref gid, Companies.GuestsTitleName(a), ref changed);
+                    a.GuestsTitleId = gid;
+                    if (guests != null) { changed |= Match(guests, Companies.Residents(a)); changed |= Managers(guests, boardUsers); }
+                }
             return changed;
+        }
+
+        /// <summary>Takes everyone out of a title and keeps the title (players may still use it in access lists).</summary>
+        public static void EmptyTitle(int id)
+        {
+            try { var t = Get(id); if (t == null) return; foreach (var u in t.DualPermissions.UserSet.ToUsers().ToList()) t.DualPermissions.UserSet.Remove(u); }
+            catch (Exception e) { CompaniesPlugin.Note("emptying title " + id + " failed: " + e.Message); }
         }
 
         static List<User> Users(IEnumerable<string> names) =>
