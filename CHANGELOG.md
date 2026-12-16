@@ -2,6 +2,12 @@
 
 Newest first. The full history of each mod is in the README of its folder and on its mod.io page.
 
+## 2026-12-12/13
+- **Liberiania Casino 0.4.0-beta** – "All lotteries" opens in Eco's own list window (one Open button per lottery). Earlier the same week: 0.2.0 (draw schedule, taxes through Eco laws, own bank account) and 0.3.0 (owner's share of the profit, optional link with Liberiania Companies). First public release on mod.io.
+- **Liberiania Companies 0.6.0-beta** – light companies mod: legal forms, wages, membership fees, voting; every company also gets Eco titles "<name> Board" and "<name> Staff", and the Board title manages the company account. First public release.
+- **Town Stats 1.0.0-beta** (12-12) and **1.1.0-beta** (13-12) – history of every settlement on its own page in the server's web menu: culture, citizens, buildings and claimed land over time, map with a time slider and join link; 1.1.0 adds treasury and deeds per hour, daily series from Eco's statistics, period picker, lines/bars, own graph, compare and CSV.
+- **Eco 0.14.3.1** (hotfix 14.3.1, release-1130): all mods compile against it without changes.
+
 ## 2026-12-09
 - **Eco Server Watchdog 1.2.0** – crash detection for Eco 0.14.3: the `<world>-log.db` file that 1.1.0 relied on no longer exists (statistics moved to SQLite), so the watchdog now checks the newest server log for "Shutdown finished". Update the watchdog when you update to Eco 0.14.3.
 

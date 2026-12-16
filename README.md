@@ -2,7 +2,7 @@
 
 [![Discord](https://img.shields.io/badge/Discord-join%20Liberiania-5865F2?logo=discord&logoColor=white)](https://discord.gg/sQHU6FVXKV)
 [![mod.io](https://img.shields.io/badge/mod.io-JoranTibor-07C1D8)](https://mod.io/g/eco/u/jorantibor)
-[![Eco](https://img.shields.io/badge/Eco-0.14.2.1-6AA84F)](https://play.eco)
+[![Eco](https://img.shields.io/badge/Eco-0.14.3.1-6AA84F)](https://play.eco)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-support%20the%20server-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/jorantibor)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -18,7 +18,7 @@ A **living, never ending Eco world** (NL/ENG). Never wiped, no meteor, **your bu
 - **Support the server** (voluntary, never any in-game advantage): https://ko-fi.com/jorantibor
 
 ## 📦 Mods
-**Download and install from mod.io.** This repository holds the source code so you can read it, report issues and suggest changes. Built for Eco **0.14.2.1** (beta release-1106); all mods are **server side only** (no client download).
+**Download and install from mod.io.** This repository holds the source code so you can read it, report issues and suggest changes. Built for Eco **0.14.3.1** (beta release-1130); all mods are **server side only** (no client download).
 
 | Mod | Version | Download | Needs / note |
 | --- | --- | --- | --- |
@@ -32,6 +32,8 @@ A **living, never ending Eco world** (NL/ENG). Never wiped, no meteor, **your bu
 | [DingDong Visitors](mods/DingDongVisitors/) | 1.0.1 | [mod.io](https://mod.io/g/eco/m/dingdong-visitors-dingdong-add-on) | add-on: needs DingDong by bushusuper |
 | [Draft Title Cleanup](mods/DraftTitleCleanup/) | 1.0.0 | [mod.io](https://mod.io/g/eco/m/draft-title-cleanup) | – |
 | [Fair Room Value](mods/FairRoomValue/) | 1.0.1 | [mod.io](https://mod.io/g/eco/m/fair-room-value) | – |
+| [Liberiania Casino (beta)](mods/LiberianiaCasino/) | 0.4.0-beta | [mod.io](https://mod.io/g/eco/m/liberiania-casino) | open test; optional: Liberiania Companies |
+| [Liberiania Companies (beta)](mods/LiberianiaCompanies/) | 0.6.0-beta | [mod.io](https://mod.io/g/eco/m/liberiania-companies) | open test |
 | [Liberiania Rankings (beta)](mods/LiberianiaRankings/) | 1.2.0-beta | [mod.io](https://mod.io/g/eco/m/liberiania-rankings) | – |
 | [Market Stall Storage & Rules](mods/MarketStallAddon/) | 1.0.2 | [mod.io](https://mod.io/g/eco/m/market-stall-storage-rules-marketmod-add-on) | add-on: needs MarketMod by bushusuper; not together with Market Stalls Full |
 | [Market Stalls Full](mods/MarketStallsFull/) | 1.0.1 | [mod.io](https://mod.io/g/eco/m/market-stalls-full-marketmod-add-on) | add-on: needs MarketMod by bushusuper; not together with Storage & Rules |
@@ -39,6 +41,7 @@ A **living, never ending Eco world** (NL/ENG). Never wiped, no meteor, **your bu
 | [Spoiled Food Is Garbage](mods/SpoiledFoodGarbage/) | 1.0.0 | [mod.io](https://mod.io/g/eco/m/spoiled-food-is-garbage) | – |
 | [StorageMore Waste Fix](mods/StorageMoreWasteFix/) | 1.0.0 | [mod.io](https://mod.io/g/eco/m/storagemore-waste-fix-storagemore-add-on) | add-on: needs StorageMore by Plex_ |
 | [TasteBuds Cleanup](mods/TasteBudsCleanup/) | 1.0.0 | [mod.io](https://mod.io/g/eco/m/tastebuds-cleanup) | – |
+| [Town Stats (beta)](mods/TownStats/) | 1.1.0-beta | [mod.io](https://mod.io/g/eco/m/town-stats) | web page in the server's web menu; mod.io has 1.0.0-beta for now |
 | [Work Order Needs](mods/WorkOrderNeeds/) | 1.1.0 | [mod.io](https://mod.io/g/eco/m/work-order-needs) | optional: Shopping List by bushusuper |
 
 **Tool:** [Eco Server Watchdog (Windows)](tools/EcoServerWatchdog/) 1.2.0 ([mod.io](https://mod.io/g/eco/m/eco-server-watchdog-windows)): PowerShell scripts that restart a Windows Eco server after a crash or power cut and roll back a broken mod update.
