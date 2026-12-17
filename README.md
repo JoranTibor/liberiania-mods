@@ -28,7 +28,7 @@ A **living, never ending Eco world** (NL/ENG). Never wiped, no meteor, **your bu
 | [Broken Parts Fix Pack](mods/BrokenPartsFixPack/) | 1.0.1 | [mod.io](https://mod.io/g/eco/m/broken-parts-fix-pack) | works with Aero Club 1.2.0 |
 | [Bulk Recipe Sizes](mods/BulkRecipeSizes/) | 1.0.2 | [mod.io](https://mod.io/g/eco/m/bulk-recipe-sizes) | add-on: needs Bulk Recipes by GadgetPapa |
 | [Butchery Mastery Talents](mods/ButcheryMasteryTalents/) | 1.0.0 | [mod.io](https://mod.io/g/eco/m/butchery-mastery-talents) | – |
-| [Day/Night Lights](mods/DayNightLights/) | 1.0.3 | [mod.io](https://mod.io/g/eco/m/daynight-lights) | – |
+| [Day/Night Lights](mods/DayNightLights/) | 1.0.4 | [mod.io](https://mod.io/g/eco/m/daynight-lights) | – |
 | [DingDong Visitors](mods/DingDongVisitors/) | 1.0.1 | [mod.io](https://mod.io/g/eco/m/dingdong-visitors-dingdong-add-on) | add-on: needs DingDong by bushusuper |
 | [Draft Title Cleanup](mods/DraftTitleCleanup/) | 1.0.0 | [mod.io](https://mod.io/g/eco/m/draft-title-cleanup) | – |
 | [Fair Room Value](mods/FairRoomValue/) | 1.0.1 | [mod.io](https://mod.io/g/eco/m/fair-room-value) | – |

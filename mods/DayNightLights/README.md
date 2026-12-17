@@ -1,4 +1,4 @@
-# Day/Night Lights 1.0.3 (Eco 0.14.2.1)
+# Day/Night Lights 1.0.4 (Eco 0.14.3.1)
 
 Lights switch off at sunrise and back on at sunset. Players stay in control: a light switched on during the day stays on, and every light has its own day/night switch.
 
@@ -9,7 +9,7 @@ Lights switch off at sunrise and back on at sunset. Players stay in control: a l
 - **Manual override:** switch a light on during the day (a cellar, a mine, a dark shop) and it stays on, day and night, until you switch it off yourself. After that it follows day and night again.
 - **Per-light switch:** every vanilla light gets a **Day/night switch** tab with a button. Off = this light is never switched automatically. Needs full access to the light.
 - **Fuel:** lights that burn fuel use none while they are switched off.
-- **Performance:** fewer active lights during the day means less lighting work for clients with weaker GPUs.
+- **Performance:** fewer active lights during the day means less lighting work for clients with weaker GPUs. Since 1.0.4 the mod scans all world objects only at day/night changes, at start-up and every `FullScanMinutes`; in between it only checks the lights it already knows, so a check costs almost nothing on big worlds.
 
 Which lights: every object with an on/off switch whose housing "Furniture Type" is **Lights**. That is all 34 vanilla lights (candles, torches, braziers, lanterns, street lights, ceiling, table, floor and kitchen lamps) and lights from other mods that use the same type. Lights from other mods are scheduled too, but only get the switch tab if you add one line for them (see the bottom of `DayNightLights.cs`).
 
@@ -34,8 +34,9 @@ Created on first start at `Configs/DayNightLights.eco` (Eco's own config format)
 | `UseRealClock` | `false` | `false` = follow the Eco day/night. `true` = follow the real sunrise and sunset in the server's local time (see below). |
 | `SunriseHours` / `SunsetHours` | Amsterdam | Real-clock mode: 12 values each (January..December), local hours as decimals (`8.5` = 08:30). |
 | `RealClockMarginMinutes` | `30` | Real-clock mode: lights go on this long before sunset and off this long after sunrise. |
+| `FullScanMinutes` | `10` | 1.0.4: minutes between full scans of all world objects. A light placed during the day is switched off at the next full scan. `0` = scan everything every check (1.0.3 behaviour). |
 
-**Tip:** with the Eco clock, how long a day lasts is set by `TimeOfDayScale` in `Configs/EcoSim.eco` (vanilla 48 = an Eco day of 30 real minutes; 24 = one hour). A slower day means fewer switches. With `UseRealClock` the lights switch only twice a real day, whatever the Eco day does.
+**Tip:** with the Eco clock, how long a day lasts is set by `TimeOfDayScale` in `Configs/EcoSim.eco` (vanilla 48 = an Eco day of 30 real minutes; 24 = one hour; 12 = two hours). A slower day means fewer switches. With `UseRealClock` the lights switch only twice a real day, whatever the Eco day does.
 
 Admin command: `/daynightlights` shows the status.
 
@@ -44,10 +45,11 @@ Admin command: `/daynightlights` shows the status.
 - **Room value:** Eco gives no housing or culture value for a light that is switched off. While lights are auto-off during the day, they do not count. Turn off the day/night switch on lights in rooms where that matters, or set `SkipLightsInsideRooms` to `true`.
 - **State** is kept in `Configs/Mods/DayNightLights/DayNightLights-state.txt` (auto-off, kept on, or switched off by a player at night, by position).
 - **Removing the mod:** set `Enabled` to `false` and restart once; a few minutes after start-up every light the mod switched off goes back on. Then remove the mod. The switch tab is saved on each light, so make a backup of `Storage` before removing it from a running world.
-- **Built for:** Eco 0.14.2.1 beta release-1106. The schedule, the switch tab and the restore fix run on the Liberiania server.
+- **Built for:** Eco 0.14.3.1 beta release-1130 (compiled against the 1130 reference assemblies and tested on a 1130 test server). The schedule, the switch tab and the restore fix run on the Liberiania server.
 
 ## Changelog
 
+- **1.0.4:** FASTER: full scan of all world objects only at day/night changes, at start-up and every `FullScanMinutes` (new setting, default 10); in between only known lights are checked. Lights placed during the day go off at the next full scan. Built for Eco 0.14.3.1.
 - **1.0.3:** NEW: optional real-clock mode (`UseRealClock`, default off) with sunrise/sunset per month (default Amsterdam) and a 30-minute margin. Nothing changes unless you turn it on.
 - **1.0.2:** FIX: after a world backup restore (for example after a power cut) lights could stay off at night. At sunset every light that follows the schedule now switches on, except lights a player switched off at night.
 - **1.0.1:** FIX: compiles on every server (1.0.0 used System.Text.Json, which the Eco mod compiler does not reference). Settings now in `Configs/DayNightLights.eco`.

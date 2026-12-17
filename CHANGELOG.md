@@ -2,6 +2,9 @@
 
 Newest first. The full history of each mod is in the README of its folder and on its mod.io page.
 
+## 2026-12-17
+- **Day/Night Lights 1.0.4:** full scan of all world objects only at day/night changes, at start-up and every `FullScanMinutes` (new setting, default 10); in between only known lights are checked. Built for Eco 0.14.3.1 (release-1130), tested on a 1130 test server.
+
 ## 2026-12-16
 - **Liberiania Companies 0.7.0-beta** – activities next to the legal form: a company can run a hotel, rented flats, a shop or a casino (from Liberiania Casino). Hotels and flats use normal Eco rent and residency; the mod shows residents and rent per deed, keeps an Eco title for the residents and can let the company account receive the rent. Ready for the coming Hotel/Flat residency types.
 

@@ -1,4 +1,8 @@
-// Day/Night Lights for Eco 0.14.2
+// Day/Night Lights for Eco 0.14.3
+// Version 1.0.4 (17-12-2026): FASTER - the full scan of all world objects now runs only at day/night changes, at start-up
+//   and every FullScanMinutes (default 10). In between, only the lights found by the last full scan are checked.
+//   A light placed during the day is switched off at the next full scan (at most FullScanMinutes later).
+//   Built and tested against Eco 0.14.3.1 (beta release-1130).
 // Version 1.0.3 (05-11-2026): NEW - optional real-clock mode (UseRealClock, default false). Lights then follow the
 //   real sunrise/sunset of the server's local time, with a sunrise and sunset hour per month (defaults: Amsterdam)
 //   and a margin (default 30 min: on 30 min before sunset, off 30 min after sunrise). Default stays the Eco day.
@@ -75,6 +79,8 @@ namespace DayNightLights
         public List<double> SunsetHours { get; set; } = new() { 16.75, 17.67, 18.67, 20.5, 21.25, 22.0, 21.83, 21.0, 19.83, 18.67, 16.83, 16.5 };
         /// <summary>Real-clock mode: lights stay on this many minutes after sunrise and go on this many minutes before sunset.</summary>
         public int RealClockMarginMinutes { get; set; } = 30;
+        /// <summary>1.0.4: minutes between full scans of all world objects (also at every day/night change and start-up). In between only known lights are checked. 0 = every check (1.0.3 behaviour).</summary>
+        public int FullScanMinutes { get; set; } = 10;
     }
 
     public class DayNightLightsPlugin : IModInit
@@ -103,6 +109,9 @@ namespace DayNightLights
         static readonly Dictionary<Type, bool> IsLightType = new();
         static int lastCount, lastSwitched, lastSkipped;
         static DateTime lastRunUtc;
+        static List<WorldObject> lightCache = new();   // 1.0.4: lights found by the last full scan
+        static DateTime lastFullScanUtc = DateTime.MinValue;
+        static int fullScans;
 
         public static void PostInitialize()
         {
@@ -210,9 +219,23 @@ namespace DayNightLights
                 int count = 0, switched = 0, skipped = 0; bool dirty = false;
                 var present = new HashSet<string>();
 
-                foreach (var obj in ServiceHolder<IWorldObjectManager>.Obj.All.ToList())
+                // 1.0.4: full scan only at a day/night change, at start-up and every FullScanMinutes; otherwise the cache.
+                var fullScan = transition || firstRun || Settings.FullScanMinutes <= 0
+                               || DateTime.UtcNow - lastFullScanUtc >= TimeSpan.FromMinutes(Settings.FullScanMinutes);
+                IEnumerable<WorldObject> source;
+                if (fullScan)
                 {
-                    if (obj == null || !IsLight(obj)) continue;
+                    var found = new List<WorldObject>();
+                    foreach (var o in ServiceHolder<IWorldObjectManager>.Obj.All.ToList())
+                        if (o != null && IsLight(o)) found.Add(o);
+                    lightCache = found; lastFullScanUtc = DateTime.UtcNow; fullScans++;
+                    source = found;
+                }
+                else source = lightCache.ToList();
+
+                foreach (var obj in source)
+                {
+                    if (obj == null || obj.IsDestroyed || !IsLight(obj)) continue;
                     var onOff = obj.GetComponent<OnOffComponent>();
                     if (onOff == null) continue;
                     count++;
@@ -280,11 +303,14 @@ namespace DayNightLights
                     Seen[key] = on;
                 }
 
-                // Forget lights that no longer exist.
-                if (AutoOff.RemoveWhere(k => !present.Contains(k)) > 0) dirty = true;
-                if (KeptOn.RemoveWhere(k => !present.Contains(k)) > 0) dirty = true;
-                if (ManualOff.RemoveWhere(k => !present.Contains(k)) > 0) dirty = true;
-                foreach (var k in Seen.Keys.Where(k => !present.Contains(k)).ToList()) Seen.Remove(k);
+                // Forget lights that no longer exist (only after a full scan, when 'present' is complete).
+                if (fullScan)
+                {
+                    if (AutoOff.RemoveWhere(k => !present.Contains(k)) > 0) dirty = true;
+                    if (KeptOn.RemoveWhere(k => !present.Contains(k)) > 0) dirty = true;
+                    if (ManualOff.RemoveWhere(k => !present.Contains(k)) > 0) dirty = true;
+                    foreach (var k in Seen.Keys.Where(k => !present.Contains(k)).ToList()) Seen.Remove(k);
+                }
 
                 if (dirty) SaveState();
                 if (Settings.LogSwitches && (switched > 0 || firstRun))
@@ -368,7 +394,7 @@ namespace DayNightLights
 
         internal static string Status() =>
             $"Day/Night Lights {(Settings.Enabled ? "on" : "off")}: it is {(IsNightNow() ? "night" : "day")}{(Settings.UseRealClock ? " (real clock)" : " (Eco clock)")}, {lastCount} lights, last run switched {lastSwitched}" +
-            $" ({(lastRunUtc == default ? "not run yet" : $"{(DateTime.UtcNow - lastRunUtc).TotalSeconds:F0} s ago")}), {AutoOff.Count} auto-off, {KeptOn.Count} kept on by players, {lastSkipped} skipped.";
+            $" ({(lastRunUtc == default ? "not run yet" : $"{(DateTime.UtcNow - lastRunUtc).TotalSeconds:F0} s ago")}), {AutoOff.Count} auto-off, {KeptOn.Count} kept on by players, {lastSkipped} skipped; {lightCache.Count} lights in the cache, {fullScans} full scans since start.";
     }
 
     [ChatCommandHandler]
