@@ -339,6 +339,14 @@ namespace LiberianiaCompanies
             Say(user, "Module " + m + " is now " + (on ? "on" : "off") + ".");
         }
 
+        [ChatSubCommand("CompanyAdmin", "Show the menus as one window with buttons, or as pop-ups: /companyadmin menu window|popup", ChatAuthorizationLevel.Admin)]
+        public static void Menu(User user, string style)
+        {
+            bool window = !string.Equals((style ?? "").Trim(), "popup", StringComparison.OrdinalIgnoreCase);
+            lock (CompaniesPlugin.Lock) { CompaniesPlugin.Settings.WindowMenu = window; CompaniesPlugin.SaveSettings(); }
+            Say(user, "Company menus now open as " + (window ? "one window with buttons." : "pop-ups with a list."));
+        }
+
         [ChatSubCommand("CompanyAdmin", "Switch companies on or off: /companyadmin enable on|off", ChatAuthorizationLevel.Admin)]
         public static void Enable(User user, string onOrOff = "on")
         {

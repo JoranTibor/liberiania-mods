@@ -1,8 +1,10 @@
-# Liberiania Companies 0.8.0 - guide for players and testers
+# Liberiania Companies 0.9.0 - guide for players and testers
 
 Companies are a choice, like everything in Eco. A company is a name, an ordinary Eco bank account and a list of people. Its **legal form** sets the rules: who can join, who decides, how profit is shared and who is liable.
 
 This is a **test version**. Wages came first; **profit sharing is the test step now** (section 3d). Trading units (shares) follows later.
+
+**New in 0.9.0:** `/companies` opens **one window**: your companies, founding, joining, voting and help each have a row with a button. A company opens in the same kind of window, grouped as Company, Work and wages, Land and activities, Money and Other, with the numbers that matter next to each row. Close the window with the X; nothing is lost.
 
 ## 1. Start in two minutes
 1. Type **`/companies`**. A menu opens. You never have to remember a command.

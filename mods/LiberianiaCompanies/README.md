@@ -1,4 +1,4 @@
-# Liberiania Companies (light) 0.8.0 - test version
+# Liberiania Companies (light) 0.9.0 - test version
 
 Companies as a choice players make: a name, an ordinary Eco bank account and a list of members. The **legal form** sets the rules: who can join, who decides, how profit is shared and who is liable. Built for Eco 0.14.3.
 
@@ -37,7 +37,7 @@ No exchange, no public company, no bank, no law actions. Those exist as tested r
 - **Trust, not protection.** The board manages the company's bank account and can move the money. That is intended.
 
 ## Install
-Copy the folder to `Mods/UserCode/LiberianiaCompanies/` and restart the server. Start log: `[LiberianiaCompanies] 0.8.0 loaded: off, admins only, 0 companies, 6 legal forms.`
+Copy the folder to `Mods/UserCode/LiberianiaCompanies/` and restart the server. Start log: `[LiberianiaCompanies] 0.9.0 loaded: off, admins only, 0 companies, 6 legal forms.`
 
 ## Commands
 | Command | What |
@@ -110,6 +110,7 @@ Made for Liberiania [Sv Liber], a long-term never-wiped Eco server. Discord: htt
 Open source: https://github.com/JoranTibor/liberiania-mods/tree/main/mods/LiberianiaCompanies
 
 ## Changelog
+- 0.9.0-beta (player feedback, interface): `/companies` and the company menu open as **one Eco window** with a row and a button per part, grouped under headings (Company, Work and wages, Land and activities, Money, Other) and with live numbers (members, board, open proposals, employees, wage rules, deeds, activities, the membership fee). Proposals of a company can be voted on from its own window. The old pop-ups stay as fallback; admins switch with `/companyadmin menu window|popup` (setting `WindowMenu`).
 - 0.8.0-beta (player feedback): a partnership and a private company can take new members: the proposal names how many new units the member gets (suggestion: the average member) and shows the share that gives, the company votes, then the player accepts. A board seat now needs the player's own yes in the /companies menu. Long messages open in a window that stays. The menu explains its options ("What do these options mean?", members versus board, buy-in = one payment to join). The deed option says what it does (company land for wage rules and activities) and how to give board or staff access. Profit sharing shows as "not switched on yet" when the server has it off.
 - 0.7.0-beta: activities next to the legal form: hotel, flats, shop, other; casinos of Liberiania Casino are shown by themselves.
   Per deed: residents, rent, move-in fee and who receives the rent; "<activity> Guests"/"Tenants" Eco title for the residents;

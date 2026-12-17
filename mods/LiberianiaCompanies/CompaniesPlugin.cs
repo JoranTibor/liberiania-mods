@@ -1,4 +1,6 @@
-// Liberiania Companies (light) 0.8.0 - test version. 0.8.0 (feedback 17-12): partnership and private company take members
+// Liberiania Companies (light) 0.9.0 - test version. 0.9.0 (feedback 17-12, interface): the main menu and the company menu are one Eco
+// window with a row and a button per part (ViewEditor + ButtonList), grouped, with live numbers; pop-ups stay as fallback (setting WindowMenu).
+// 0.8.0 (feedback 17-12): partnership and private company take members
 // (equal share), a board seat needs the player's own yes, long messages in a window, explanations in the menu, profit sharing.
 // Liberiania Companies (light) 0.7.0 - test version. 0.6.0: every company is also a pair of Eco titles (Board, Staff).
 // 0.7.0: activities (hotel, flats, shop, other; casinos from Liberiania Casino) next to the legal form, see Activities.cs.
@@ -41,6 +43,8 @@ namespace LiberianiaCompanies
         /// <summary>How many companies one player may found (0 = no limit).</summary>
         public int MaxCompaniesPerFounder { get; set; } = 0;
         // Modules: switch on one at a time. Wages first, then payouts, then units.
+        /// <summary>0.9.0: show the main menu and the company menu as one Eco window with buttons (true) or as pop-ups with a drop-down list (false).</summary>
+        public bool WindowMenu { get; set; } = true;
         public bool WagesEnabled { get; set; } = true;
         public bool PayoutsEnabled { get; set; } = false;
         public bool UnitsEnabled { get; set; } = false;
@@ -218,7 +222,7 @@ namespace LiberianiaCompanies
             catch (Exception e) { Note("wage sample failed: " + e.Message); }
         }
 
-        public const string Version = "0.8.0";
+        public const string Version = "0.9.0";
         public static CompaniesPlugin Obj;
         public static CompaniesSettings Settings = new CompaniesSettings().Fill();
         public static CompaniesData Data = new CompaniesData();

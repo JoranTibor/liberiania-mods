@@ -33,6 +33,41 @@ namespace LiberianiaCompanies
             try { int i = await p.OptionBox(Localizer.DoStr(text), options); return i >= 0 && i < options.Count ? i : -1; }
             catch (Exception e) { CompaniesPlugin.Note("menu pop-up failed: " + e.Message); return -1; }
         }
+        /// <summary>0.9.0: one Eco window with a row per choice. Rows with Button == null are plain text (headings, facts). Returns the index of the
+        /// clicked row, -1 when the window was closed, or -2 when the window could not be shown (the caller then uses the pop-up).</summary>
+        static async Task<int> PickWindow(Player p, User user, string title, List<(string Text, string Button)> rows)
+        {
+            if (!S.WindowMenu) return -2;
+            try
+            {
+                var tcs = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+                if (!NativeList.Pick(user, title, rows, i => tcs.TrySetResult(i))) return -2;
+                var done = await Task.WhenAny(tcs.Task, Task.Delay(TimeSpan.FromMinutes(20)));
+                if (done == tcs.Task) return tcs.Task.Result;
+                tcs.TrySetResult(-1);
+                try { Eco.Gameplay.Systems.ViewEditor.CloseForUser(user, Eco.Gameplay.Systems.ViewEditor.WindowType.Simple); } catch { }
+                return -1;
+            }
+            catch (Exception e) { CompaniesPlugin.Note("menu window failed, using pop-ups: " + e.Message); return -2; }
+        }
+
+        /// <summary>0.9.0: a menu as a window (rows grouped under headings) or, when that is off or fails, as the old pop-up. Returns the act of the choice, or null.</summary>
+        static async Task<string> Menu(Player p, User user, string title, string header, List<(string Text, string Button, string Act)> rows)
+        {
+            var win = new List<(string Text, string Button)>();
+            foreach (var line in (header ?? "").Split('\n')) if (!string.IsNullOrWhiteSpace(line)) win.Add((line, null));
+            win.AddRange(rows.Select(r => (r.Text, r.Button)));
+            int offset = win.Count - rows.Count;
+            int i = await PickWindow(p, user, title, win);
+            if (i == -1) return null;
+            if (i >= offset) return rows[i - offset].Act;
+            if (i >= 0) return null;
+            // pop-up fallback: only the rows with a button are choices
+            var choices = rows.Where(r => r.Button != null).ToList();
+            int k = await Pick(p, string.IsNullOrWhiteSpace(header) ? "<b>" + title + "</b>" : header, choices.Select(r => r.Text).ToList());
+            return k < 0 ? null : choices[k].Act;
+        }
+
         static async Task<string> Ask(Player p, string question, string preset = "")
         {
             try { var s = await p.InputString(Localizer.DoStr(question), Localizer.DoStr(preset)); return string.IsNullOrWhiteSpace(s) ? null : s.Trim(); }
@@ -92,22 +127,34 @@ namespace LiberianiaCompanies
                 }
                 if (invites.Count > 0) { later.Add(invites[0]); await InviteWizard(p, user, invites[0]); continue; }
                 if (boardInvites.Count > 0) { later.Add("board:" + boardInvites[0]); await BoardInviteWizard(p, user, boardInvites[0]); continue; }
-                var options = new List<string>();
-                foreach (var c in mine) options.Add(c.Name);
-                int first = options.Count;
-                options.Add("Found a company");
-                options.Add("Ask to join a company");
-                options.Add("All companies");
-                options.Add("Vote on proposals (" + open + " open)");
-                options.Add("How wages work");
-                options.Add("The legal forms");
                 bool feedback = !string.IsNullOrWhiteSpace(S.FeedbackText);
-                if (feedback) options.Add("Give feedback on this test");
-                options.Add("Close");
-                int i = await Pick(p, "<b>Companies</b>\n" + (mine.Count == 0 ? "You are not part of a company yet." : "Choose one of your companies, or:"), options);
-                if (i < 0 || i == options.Count - 1) return;
-                if (i < first) { await CompanyMenu(p, user, mine[i].Name); continue; }
-                switch (i - first)
+                var rows = new List<(string Text, string Button, string Act)>();
+                if (mine.Count > 0) rows.Add(("<b>Your companies</b>", null, null));
+                for (int n = 0; n < mine.Count; n++)
+                {
+                    var c = mine[n]; string what;
+                    lock (CompaniesPlugin.Lock)
+                    {
+                        var f = Companies.Form(c.Form);
+                        what = c.Name + " · " + (f?.DisplayName ?? c.Form) + " · you: " + string.Join(", ", new[] { Companies.IsBoard(c, user) ? "board" : null, f != null && Companies.IsMember(c, f, user) ? "member" : null, Companies.IsEmployee(c, user) ? "employee" : null }.Where(x => x != null));
+                    }
+                    rows.Add((what, "Open", "c" + n));
+                }
+                rows.Add(("<b>Start or join</b>", null, null));
+                rows.Add(("Found a company", "Found", "m0"));
+                rows.Add(("Ask to join a company", "Join", "m1"));
+                rows.Add(("All companies on this server", "List", "m2"));
+                rows.Add(("<b>Decide</b>", null, null));
+                rows.Add(("Vote on proposals: " + (open == 0 ? "nothing waits for your vote" : open + " waiting for your vote"), "Vote", "m3"));
+                rows.Add(("<b>Help</b>", null, null));
+                rows.Add(("How wages work", "Read", "m4"));
+                rows.Add(("The legal forms", "Read", "m5"));
+                if (feedback) rows.Add(("Give feedback on this test", "Read", "m6"));
+                rows.Add(("Close this window", "Close", "close"));
+                string act = await Menu(p, user, "Companies", mine.Count == 0 ? "You are not part of a company yet." : "", rows);
+                if (act == null || act == "close") return;
+                if (act[0] == 'c') { await CompanyMenu(p, user, mine[int.Parse(act.Substring(1))].Name); continue; }
+                switch (int.Parse(act.Substring(1)))
                 {
                     case 0: await FoundWizard(p, user); break;
                     case 1: await JoinWizard(p, user); break;
@@ -236,49 +283,67 @@ namespace LiberianiaCompanies
         {
             while (true)
             {
-                bool board, member, employee, hasShares, pays; string header;
+                bool board, member, employee, hasShares, pays; string header; int nMembers, nBoard, nEmployees, nRules, nDeeds, nActivities, nOpen, nInvites; string feeText;
                 lock (CompaniesPlugin.Lock)
                 {
                     var c = Companies.Find(companyName); var f = c == null ? null : Companies.Form(c.Form);
                     if (c == null || f == null) return;
                     board = Companies.IsBoard(c, user); member = Companies.IsMember(c, f, user); employee = Companies.IsEmployee(c, user);
                     hasShares = f.HasShares; pays = f.Profit != ProfitRule.None;
+                    nMembers = Companies.Holdings(c, f).Count; nBoard = c.Board.Count; nEmployees = c.Employees.Count; nRules = c.Employees.Sum(e => e.Rules?.Count ?? 0);
+                    nDeeds = c.Deeds.Count; nActivities = c.Activities?.Count ?? 0; nInvites = c.Invites.Count + (c.BoardInvites?.Count ?? 0);
+                    nOpen = CompaniesPlugin.Data.Proposals.Count(x => !x.Done && x.CompanyId == c.Id);
+                    feeText = S.FeesEnabled && c.Fee != null && c.Fee.Active ? c.Fee.Describe(c.Currency) : "none";
                     header = "<b>" + c.Name + "</b> (" + f.DisplayName + ")\n" + (string.IsNullOrEmpty(c.Currency) ? "" : "In the account: " + Companies.Money(Companies.Balance(c)) + " " + c.Currency + "\n") +
                              "You are: " + string.Join(", ", new[] { board ? "board" : null, member ? "member" : null, employee ? "employee" : null }.Where(x => x != null));
                 }
                 bool decides = board || member;
-                var options = new List<string>(); var acts = new List<string>();
-                void Add(string text, string act) { options.Add(text); acts.Add(act); }
-                Add("Overview", "info");
+                var rows = new List<(string Text, string Button, string Act)>();
+                void Head(string text) { rows.Add(("<b>" + text + "</b>", null, null)); }
+                void Add(string text, string button, string act) { rows.Add((text, button, act)); }
+                Head("Company");
+                Add("Overview: form, account, members, board and rules", "Open", "info");
+                if (decides) Add("Members and board: " + nMembers + " member" + (nMembers == 1 ? "" : "s") + ", " + nBoard + " on the board" + (nInvites > 0 ? ", " + nInvites + " invitation" + (nInvites == 1 ? "" : "s") + " open" : ""), "Manage", "people");
+                Add("Proposals: " + (nOpen == 0 ? "none open" : nOpen + " open"), "Vote", "vote");
                 if (S.WagesEnabled)
                 {
-                    Add("Wages: employees, rules and progress", "wages");
-                    if (decides) Add("Add a wage rule for someone", "wage");
-                    Add("Pay earned wages now", "payroll");
-                    if (board) Add("Count the deed I stand on as company land (wage rules, activities)", "deed");
-                    if (board) Add("Stop counting the deed I stand on as company land", "undeed");
-                    if (decides) Add("Remove someone's wage rules, or end their employment", "endwage");
-                    if (employee) Add("Quit my job here", "quit");
+                    Head("Work and wages");
+                    Add("Wages: " + nEmployees + " employee" + (nEmployees == 1 ? "" : "s") + ", " + nRules + " wage rule" + (nRules == 1 ? "" : "s") + "; progress per rule", "View", "wages");
+                    if (decides) Add("Add a wage rule for someone (five steps)", "Add", "wage");
+                    Add("Pay earned wages now (otherwise at login)", "Pay", "payroll");
+                    if (decides) Add("Remove someone's wage rules, or end their employment", "Open", "endwage");
+                    if (employee) Add("Quit my job here", "Quit", "quit");
                 }
-                if (S.ActivitiesEnabled) Add("Activities: hotel, flats, shop, casino", "activities");
-                if (decides) Add("Members and board", "people");
-                if (S.FeesEnabled && (decides || member)) Add("Membership fee: rule, who paid, propose a change", "fees");
-                if (S.PayoutsEnabled && pays && decides) Add("Profit: payout, sharing rule, reserve", "profit");
-                else if (!S.PayoutsEnabled && pays && decides) Add("Profit sharing (not switched on yet on this server)", "profitoff");
-                if (S.UnitsEnabled && hasShares && member) Add("Hand units to someone", "units");
-                if (decides) Add("Change legal form or dissolve", "form");
-                if (member) Add("Leave this company", "leave");
-                Add("What do these options mean?", "help");
-                Add("Back", "back");
+                if (S.WagesEnabled || S.ActivitiesEnabled)
+                {
+                    Head("Land and activities");
+                    if (S.WagesEnabled && board) Add("Company land: " + nDeeds + " deed" + (nDeeds == 1 ? "" : "s") + ". Count the deed I stand on (wage rules, activities)", "Add", "deed");
+                    if (S.WagesEnabled && board && nDeeds > 0) Add("Stop counting the deed I stand on as company land", "Remove", "undeed");
+                    if (S.ActivitiesEnabled) Add("Activities (hotel, flats, shop, casino): " + nActivities, "Open", "activities");
+                }
+                if ((S.FeesEnabled && (decides || member)) || (pays && decides) || (S.UnitsEnabled && hasShares && member))
+                {
+                    Head("Money");
+                    if (S.FeesEnabled && (decides || member)) Add("Membership fee: " + feeText + "; who paid, propose a change", "Open", "fees");
+                    if (S.PayoutsEnabled && pays && decides) Add("Profit: pay out to the members, sharing rule, reserve", "Open", "profit");
+                    else if (!S.PayoutsEnabled && pays && decides) Add("Profit sharing: not switched on yet on this server", "Why?", "profitoff");
+                    if (S.UnitsEnabled && hasShares && member) Add("Hand units to someone", "Open", "units");
+                }
+                Head("Other");
+                if (decides) Add("Change legal form or dissolve (a vote)", "Open", "form");
+                if (member) Add("Leave this company", "Leave", "leave");
+                Add("What do these options mean?", "Explain", "help");
+                Add("Back to all companies", "Back", "back");
 
-                int i = await Pick(p, header, options);
-                if (i < 0) return;
-                switch (acts[i])
+                string choice = await Menu(p, user, companyName, header, rows);
+                if (choice == null) return;
+                switch (choice)
                 {
                     case "back": return;
                     case "info": CompaniesCommands.Info(user, companyName); return;
                     case "wages": CompaniesCommands.Wages(user, companyName); return;
                     case "wage": await WageWizard(p, user, companyName); break;
+                    case "vote": await VoteWizard(p, user); break;
                     case "payroll": Say(p, Companies.Payroll(user, companyName)); break;
                     case "deed": Say(p, Companies.DeedHere(user, companyName, true)); break;
                     case "undeed": Say(p, Companies.DeedHere(user, companyName, false)); break;
@@ -522,6 +587,40 @@ namespace LiberianiaCompanies
     /// <summary>Eco's own list window (ViewEditor + ButtonList, as the game uses for registrar lists). Returns false when it cannot be shown.</summary>
     public static class NativeList
     {
+        /// <summary>0.9.0: a window with one row per item; rows without a button are plain text. The callback gets the index of the clicked row, or -1 when the player closes the window.</summary>
+        public static bool Pick(User user, string title, List<(string Text, string Button)> rows, Action<int> chosen)
+        {
+            if (user?.Player?.Client == null) return false;
+            try
+            {
+                var list = new Eco.Gameplay.UI.ButtonList();
+                list.Title = Localizer.NotLocalizedStr(title);
+                var entries = new List<Eco.Gameplay.UI.ButtonListEntry>();
+                for (int i = 0; i < rows.Count; i++)
+                    entries.Add(new Eco.Gameplay.UI.ButtonListEntry { Title = Localizer.NotLocalizedStr(rows[i].Text), ButtonText = rows[i].Button ?? "", HasApplyButton = rows[i].Button != null, Handle = i });
+                list.List.Set(entries);
+                bool clicked = false;
+                list.ApplyClickedEvent = (pl, o) =>
+                {
+                    try
+                    {
+                        int i = (o as Eco.Gameplay.UI.ButtonListEntry)?.Handle is int n ? n : -1;
+                        if (clicked || i < 0 || i >= rows.Count || rows[i].Button == null) return;
+                        clicked = true;
+                        // close first, then answer: the next window or pop-up must open after this one is gone
+                        try { Eco.Gameplay.Systems.ViewEditor.CloseForUser(user, Eco.Gameplay.Systems.ViewEditor.WindowType.Simple); } catch { }
+                        chosen(i);
+                    }
+                    catch (Exception e) { CompaniesPlugin.Note("menu click failed: " + e.Message); }
+                };
+                list.DeletedClickedEvent = (pl, o) => { };
+                list.SecondaryClickedEvent = (pl, o) => { };
+                Eco.Gameplay.Systems.ViewEditor.Edit(user, list, null, null, string.Empty, null, title, Eco.Gameplay.Systems.ViewEditor.WindowType.Simple, false, null, _ => { try { if (!clicked) chosen(-1); } catch { } });
+                return true;
+            }
+            catch (Exception e) { CompaniesPlugin.Note("menu window failed: " + e.Message); return false; }
+        }
+
         public static bool Show(User user, string title, List<(string Text, string Button, Action<Player> Act)> items)
         {
             if (user?.Player?.Client == null) return false; // only for players who are online
