@@ -1,4 +1,4 @@
-﻿# Eco Server Watchdog 1.2.0 (Windows) - keeps a dedicated Eco server running.
+﻿# Eco Server Watchdog 1.3.0 (Windows) - keeps a dedicated Eco server running.
 # Made by JoranTibor for the Eco server Liberiania [Sv Liber]. Free to use and change (MIT).
 # Read README.md first. Windows Task Scheduler runs this script every 5 minutes (install-watchdog.ps1).
 #
@@ -17,6 +17,12 @@
 # aside (copy in rollback-<date>\) and starts again. At most once per 6 hours. CRASHLOOP-FIXED.txt clears a crash loop.
 # NEW in 1.2.0: crash detection for Eco 0.14.3. Statistics moved to SQLite there, so <world>-log.db no longer exists and
 # 1.1.0 never saw a crash. Now the newest server log is checked for "Shutdown finished" (every clean stop writes it).
+# NEW in 1.3.0: (1) mod-queue\ - put mod files that can only be replaced while the server is stopped (DLL mods) in
+# mod-queue\ with the same folders as under Mods\ (mod-queue\SomeMod\SomeMod.dll -> Mods\SomeMod\SomeMod.dll); they are
+# moved into place at the next start (also the daily restart). mod-queue\REMOVE.txt: one path per line, relative to Mods\,
+# of files to take away. Old versions go to backup-mods-<date>\ in this folder. Never Mods\__core__.
+# (2) optional process priority and minimum working set for EcoServer (off by default; see the settings). Useful when the
+# server PC is also used for other things and Windows trims the server's memory (short hiccups when the world is saved).
 
 # ============================== SETTINGS (change these) ==============================
 $ServerDir         = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)  # folder with EcoServer.exe (default: parent of this folder)
@@ -31,6 +37,8 @@ $IpFilesToUpdate   = @('Configs\Network.eco')   # files where the old IP is repl
 $NetHost           = 'play.eco'  # DNS name that must resolve before a start (network ready?)
 $RollbackModCode   = $true       # $true: a failed start puts changed Mods\UserCode .cs files back to the last version that started
 $RollbackHours     = 6           # at most one automatic rollback per this many hours
+$EcoPriority       = ''          # 1.3.0: '' = leave as is; 'AboveNormal' = give the server a bit more CPU priority than other programs
+$EcoMinWorkingSetMB = 0          # 1.3.0: 0 = off; e.g. 4096 = ask Windows to keep at least 4 GB of the server in memory (soft limit)
 # Optional Discord messages: put a Discord webhook URL (one line) in discord-webhook.txt in this folder.
 # Leave the file away to disable. Keep it private: anyone with the URL can post in that channel.
 $MsgRestartWarning = 'Maintenance: short server restart {0}. Reason: {1}. Back in about 10 minutes.'
@@ -67,6 +75,8 @@ $UserCodeDir = Join-Path $ServerDir 'Mods\UserCode'
 $GoodRoot    = Join-Path $Here 'last-good'
 $GoodDir     = Join-Path $GoodRoot 'UserCode'
 $GoodMarker  = Join-Path $GoodRoot 'source.txt'
+$ModQueue    = Join-Path $Here 'mod-queue'
+$ResFile     = Join-Path $Here 'last-resources.txt'
 
 function Write-Log($msg) {
     Add-Content -Path $LogFile -Value ('{0:yyyy-MM-dd HH:mm:ss}  {1}' -f (Get-Date), $msg)
@@ -159,6 +169,65 @@ function Get-NewestEcoLog {
     Get-ChildItem -Path $LogsDir -Filter 'log_*.log' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 }
 function Get-RelPath($root, $full) { $full.Substring($root.TrimEnd('\').Length + 1) }
+
+# 1.3.0: priority and minimum working set, once per server process (pid in last-resources.txt).
+function Set-EcoResources($proc) {
+    if (-not $EcoPriority -and $EcoMinWorkingSetMB -le 0) { return }
+    $prev = ''; if (Test-Path $ResFile) { $prev = (Get-Content $ResFile -Raw -ErrorAction SilentlyContinue) }
+    if ($prev -and $prev.Trim() -eq [string]$proc.Id) { return }
+    Set-Content $ResFile ([string]$proc.Id)
+    $done = @()
+    if ($EcoPriority) {
+        try { $proc.PriorityClass = [System.Diagnostics.ProcessPriorityClass]$EcoPriority; $done += "priority $EcoPriority" }
+        catch { $done += ('priority failed: ' + $_.Exception.Message) }
+    }
+    if ($EcoMinWorkingSetMB -gt 0) {
+        try {
+            $min = [int64]$EcoMinWorkingSetMB * 1MB
+            if ([int64]$proc.MaxWorkingSet -lt ($min * 2)) { $proc.MaxWorkingSet = [IntPtr]($min * 6) }
+            $proc.MinWorkingSet = [IntPtr]$min
+            $done += "minimum working set $EcoMinWorkingSetMB MB"
+        } catch { $done += ('working set failed: ' + $_.Exception.Message) }
+    }
+    if ($done.Count -gt 0) { Write-Log ("RESOURCES (pid $($proc.Id)): " + ($done -join '; ')) }
+}
+
+# 1.3.0: mod-queue\ -> Mods\ at the next start (files only; never Mods\__core__).
+function Invoke-ModQueue {
+    if (-not (Test-Path $ModQueue)) { return }
+    $modsRoot = Join-Path $ServerDir 'Mods'
+    $okExt = @('.dll', '.cs', '.json', '.unity3d', '.pdb', '.txt', '.md')
+    $delFile = Join-Path $ModQueue 'REMOVE.txt'
+    $files = @(Get-ChildItem -Path $ModQueue -File -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.FullName -ne $delFile })
+    if ($files.Count -eq 0 -and -not (Test-Path $delFile)) { return }
+    $bdir = Join-Path $Here ('backup-mods-{0:yyyy-MM-dd-HHmm}' -f (Get-Date))
+    foreach ($f in $files) {
+        $rel = Get-RelPath $ModQueue $f.FullName
+        if ($rel -like '__core__*' -or $rel -match '\.\.' -or $okExt -notcontains $f.Extension.ToLower()) { Write-Log "MODS: $rel SKIPPED (not allowed)"; continue }
+        $dest = Join-Path $modsRoot $rel
+        try {
+            if (Test-Path $dest) { $b = Join-Path $bdir $rel; New-Item -ItemType Directory -Path (Split-Path $b) -Force | Out-Null; Copy-Item $dest $b -Force; $what = 'replaced' } else { $what = 'new' }
+            New-Item -ItemType Directory -Path (Split-Path $dest) -Force | Out-Null
+            Move-Item $f.FullName $dest -Force
+            Write-Log "MODS: $rel $what"
+        } catch { Write-Log ("MODS: $rel FAILED: " + $_.Exception.Message) }
+    }
+    if (Test-Path $delFile) {
+        foreach ($line in @(Get-Content $delFile)) {
+            $rel = $line.Trim()
+            if (-not $rel -or $rel.StartsWith('#')) { continue }
+            if ($rel -like '__core__*' -or $rel -match '\.\.|[\*\?]' -or [System.IO.Path]::IsPathRooted($rel)) { Write-Log "MODS: remove $rel SKIPPED (not allowed)"; continue }
+            $p = Join-Path $modsRoot $rel
+            if (-not (Test-Path $p -PathType Leaf)) { Write-Log "MODS: remove $rel - not found"; continue }
+            try { $b = Join-Path $bdir $rel; New-Item -ItemType Directory -Path (Split-Path $b) -Force | Out-Null; Move-Item $p $b -Force; Write-Log "MODS: $rel removed (moved to backup)" }
+            catch { Write-Log ("MODS: remove $rel FAILED: " + $_.Exception.Message) }
+        }
+        Move-Item $delFile (Join-Path $Here ('REMOVE-done-{0:yyyy-MM-dd-HHmm}.txt' -f (Get-Date))) -Force
+    }
+    Get-ChildItem -Path $ModQueue -Directory -Recurse -ErrorAction SilentlyContinue | Sort-Object { $_.FullName.Length } -Descending |
+        Where-Object { -not (Get-ChildItem -Path $_.FullName -Force -ErrorAction SilentlyContinue) } | ForEach-Object { Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue }
+    if (Test-Path $bdir) { Write-Log "MODS: old versions in $(Split-Path $bdir -Leaf)" }
+}
 
 # After a complete start ("Server Initialization ... Finished in"): keep the Mods\UserCode .cs files as last-good (once per log).
 function Save-GoodCode {
@@ -270,6 +339,7 @@ try {
 
     if ($running) {
         Write-State 'Server is running.'
+        try { Set-EcoResources $running } catch { Write-Log ('RESOURCES: ' + $_.Exception.Message) }
         try { Save-GoodCode } catch { Write-Log ('Saving last-good mod code failed: ' + $_.Exception.Message) }
         exit 0
     }
@@ -321,6 +391,7 @@ try {
     if (-not (Test-Network)) { Write-State "WAITING FOR NETWORK ($reason): $NetHost cannot be resolved - trying again in 5 minutes."; exit 0 }
     if (-not (Test-Path $ServerExe)) { Write-State "ERROR: $ServerExe not found (check `$ServerDir in the settings)."; exit 1 }
 
+    try { Invoke-ModQueue } catch { Write-Log ('Mod queue failed: ' + $_.Exception.Message) }
     $proc = Start-Process -FilePath $ServerExe -WorkingDirectory $ServerDir -ArgumentList "-userToken=$token" -PassThru
     $null = $proc.Handle
     (@($recent | ForEach-Object { $_.ToString('yyyy-MM-dd HH:mm:ss') }) + $now.ToString('yyyy-MM-dd HH:mm:ss')) | Set-Content $StartsLog
