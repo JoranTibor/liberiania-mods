@@ -3,6 +3,7 @@
 Newest first. The full history of each mod is in the README of its folder and on its mod.io page.
 
 ## 2026-12-17
+- **Liberiania Rankings 1.3.0-beta:** new setting `PlaytimeCorrections` for accounts with a broken Eco play time (the week/month base moves along); ranking signs marked for saving when their text changes. Compiled against 0.14.3.1 (1130) and 0.14.3.2 (1136).
 - **Eco Server Watchdog 1.3.0:** mod queue (`mod-queue\`, `REMOVE.txt`) applied at the next start, and optional process priority / minimum working set for EcoServer (off by default).
 - **Day/Night Lights 1.0.4:** full scan of all world objects only at day/night changes, at start-up and every `FullScanMinutes` (new setting, default 10); in between only known lights are checked. Built for Eco 0.14.3.1 (release-1130), tested on a 1130 test server.
 

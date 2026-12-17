@@ -1,4 +1,4 @@
-// Liberiania Rankings 1.2.0 — live ranking boards, /rank commands, period winners and an optional prize pot.
+// Liberiania Rankings 1.3.0 — live ranking boards, /rank commands, period winners and an optional prize pot.
 // Server-side only (UserCode). Made for Liberiania by cowork (Claude) for JT, 12-11-2026.
 // Idea inspired by "Leaderboards" by risewulf (mod.io); no code taken from it.
 //
@@ -15,6 +15,8 @@
 // 1.2.0 (18-11-2026, wish owner #bugs-and-balance 12-11): new mode "low" = lowest first (e.g. least reputation):
 //   /rank top reputation, alltime, low  or the shortcut category leastreputation. Low lists skip zero values and never get
 //   week/month winners or prizes.
+// 1.3.0 (08-12-2026, owner): PlaytimeCorrections setting ("name=hours; name=hours") for accounts whose Eco play time
+//   (User.TotalPlayTime) is broken; the correction also shifts that player's week/month base, so the rise lists stay right.
 // Settings: Configs/LiberianiaRankings.eco. Data: Configs/LiberianiaRankingsData.eco. Export: Configs/LiberianiaRankings/latest.json
 namespace Liberiania.Rankings
 {
@@ -57,6 +59,7 @@ namespace Liberiania.Rankings
         public bool FinesAreFlatTaxes { get; set; } = true;       // PayTax without a tax rate counts as a fine (test!)
         public bool ExportJson { get; set; } = true;
         public bool BoardRichText { get; set; } = true;            // false = plain text on the signs (if tags show up literally)
+        public string PlaytimeCorrections { get; set; } = "";      // "Name=-68000; Other=-10": hours added to Eco's play time (negative = subtract)
     }
 
     // ---------------------------------------------------------------- data
@@ -105,6 +108,7 @@ namespace Liberiania.Rankings
         public List<RankBoard> Boards { get; set; } = new List<RankBoard>();
         public Dictionary<string, RankEntity> Entities { get; set; } = new Dictionary<string, RankEntity>();
         public List<string> History { get; set; } = new List<string>();
+        public Dictionary<string, double> PlaytimeCorrectionApplied { get; set; } = new Dictionary<string, double>();
     }
 
     public enum CatKind { Counter, Standing, Allround }
@@ -201,6 +205,7 @@ namespace Liberiania.Rankings
                 if (Data.Boards == null) Data.Boards = new List<RankBoard>();
                 if (Data.Entities == null) Data.Entities = new Dictionary<string, RankEntity>();
                 if (Data.History == null) Data.History = new List<string>();
+                if (Data.PlaytimeCorrectionApplied == null) Data.PlaytimeCorrectionApplied = new Dictionary<string, double>();
                 if (string.IsNullOrEmpty(Data.StartedAt)) { Data.StartedAt = DateTime.Now.ToString("yyyy-MM-dd"); dirty = true; }
                 if (Data.Schema < 110)
                 {   // 1.1.0: house value changed (owned houses only), so start the house/wealth baselines again
@@ -287,6 +292,20 @@ namespace Liberiania.Rankings
 
         public static string UserKey(User u) => "u:" + u.Id;
 
+        // hours to add to a player's Eco play time (setting PlaytimeCorrections, "name=hours; name=hours"; 0 if none)
+        public double PlaytimeCorrection(string name)
+        {
+            if (string.IsNullOrWhiteSpace(Settings.PlaytimeCorrections) || string.IsNullOrEmpty(name)) return 0;
+            foreach (var part in Settings.PlaytimeCorrections.Split(';'))
+            {
+                int i = part.LastIndexOf('=');
+                if (i <= 0) continue;
+                if (!string.Equals(part.Substring(0, i).Trim(), name.Trim(), StringComparison.OrdinalIgnoreCase)) continue;
+                if (double.TryParse(part.Substring(i + 1).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var h)) return h;
+            }
+            return 0;
+        }
+
         RankEntity GetEntity(string key, string name, bool gov)
         {
             if (!Data.Entities.TryGetValue(key, out var e)) { e = new RankEntity { Name = name, Gov = gov }; Data.Entities[key] = e; }
@@ -333,12 +352,15 @@ namespace Liberiania.Rankings
 
             var users = UserManager.Users.ToList();
             var byId = new Dictionary<int, User>();
+            var playCorr = new Dictionary<string, double>();
             foreach (var u in users)
             {
                 byId[u.Id] = u;
                 string k = UserKey(u);
                 var r = Row(k, u.Name, false);
-                try { r["playtime"] = u.TotalPlayTime / 3600.0; } catch { }
+                double pc = PlaytimeCorrection(u.Name);
+                playCorr[k] = pc;
+                try { r["playtime"] = Math.Max(0, u.TotalPlayTime / 3600.0 + pc); } catch { }
                 r["house"] = 0;
                 try { r["culture"] = u.CachedCulture.TotalCulture; } catch { }
                 try { r["reputation"] = u.Reputation; } catch { }
@@ -438,6 +460,18 @@ namespace Liberiania.Rankings
                 {
                     var e = GetEntity(kv.Key, names[kv.Key].name, names[kv.Key].gov);
                     if (kv.Key.StartsWith("d:")) { e.IsDeed = true; if (!kv.Value.ContainsKey("watts")) e.Now["watts"] = 0; }
+                    if (playCorr.TryGetValue(kv.Key, out var pcNow))
+                    {   // correction new or changed: move the week/month base along, so "hours played this week" stays right
+                        Data.PlaytimeCorrectionApplied.TryGetValue(kv.Key, out var pcOld);
+                        double delta = pcNow - pcOld;
+                        if (delta != 0)
+                        {
+                            if (e.WeekBase.ContainsKey("playtime")) e.WeekBase["playtime"] += delta;
+                            if (e.MonthBase.ContainsKey("playtime")) e.MonthBase["playtime"] += delta;
+                            if (pcNow == 0) Data.PlaytimeCorrectionApplied.Remove(kv.Key); else Data.PlaytimeCorrectionApplied[kv.Key] = pcNow;
+                            dirty = true;
+                        }
+                    }
                     foreach (var c in kv.Value)
                     {
                         e.Now[c.Key] = c.Value;
@@ -672,7 +706,7 @@ namespace Liberiania.Rankings
                     var text = wo.GetComponent<CustomTextComponent>();
                     if (text?.TextData == null) continue;
                     string s = BoardText(b, wo);
-                    if (text.TextData.Text != s) text.TextData.Text = s;
+                    if (text.TextData.Text != s) { text.TextData.Text = s; wo.SetDirty(); } // 26-11: mark dirty so the storage sweep does not have to find it
                 }
                 catch { }
             }

@@ -1,4 +1,4 @@
-# Liberiania Rankings 1.2.0-beta (Eco 0.14.2.1)
+# Liberiania Rankings 1.3.0-beta (Eco 0.14.3.1)
 
 Live leaderboards for your Eco server: 25 ranking lists, weekly and monthly winners, ranking boards on vanilla signs
 that update themselves, and an optional prize pot. Server-side only (UserCode), no client download.
@@ -17,14 +17,21 @@ Commands (separate options with commas):
 - /rank pot <bank account>, <currency>, <1st 2nd 3rd ...>  (you must manage that account)
 - Admin: /rankadmin prizes on|off, /rankadmin scan, /rankadmin endweek, /rankadmin endmonth, /rankadmin removeboard
 
+Play time fix: if an account's Eco play time is broken (some old accounts show far too many hours), set
+`PlaytimeCorrections` in `Configs/LiberianiaRankings.eco`, for example `"Alice=-68000; Bob=-10"` (hours added, negative = subtract).
+The correction also moves that player's week and month starting point, so "hours played this week" stays right.
+
 Prizes are OFF by default (PrizesEnabled). Money only moves from a prize pot account; nothing is minted.
 
-Beta: tested by compilation against Eco 0.14.2.1-1106; first live test on Liberiania. Please report issues in the mod.io comments.
+Beta: compiled without errors against Eco 0.14.3.1 (release-1130) and 0.14.3.2 (release-1136); running live on Liberiania. Please report issues in the mod.io comments.
 
 Idea inspired by "Leaderboards" by risewulf (mod.io). No code taken from it.
 Made for Liberiania [Sv Liber], a long-term never-wiped Eco server. Discord: https://discord.gg/sQHU6FVXKV
 
 Changelog
+- 1.3.0-beta: NEW setting `PlaytimeCorrections` ("name=hours; name=hours") for accounts whose Eco play time is wrong;
+  the week/month base moves along with the correction. Ranking signs are now marked for saving when their text changes
+  (lighter save). No change to existing data: just replace the file and restart.
 - 1.2.0-beta: NEW mode "low" = lowest first, for example the players with the least reputation:
   /rank top reputation, alltime, low  or the shortcut /rank top leastreputation (also leastculture). Works on boards too
   (/rank board reputation, alltime, low). Zero values are left out; low lists never get week/month winners or prizes.
