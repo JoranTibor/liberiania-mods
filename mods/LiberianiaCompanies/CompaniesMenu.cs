@@ -22,7 +22,7 @@ namespace LiberianiaCompanies
             if (p == null) return;
             Task.Run(async () =>
             {
-                try { await Main(p, user); }
+                try { await Main(p, user); Flush(p); }
                 catch (Exception e) { CompaniesPlugin.Note("menu failed for " + user.Name + ": " + e.Message); }
             });
         }
@@ -58,9 +58,17 @@ namespace LiberianiaCompanies
             try
             {
                 var tcs = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-                if (!NativeList.Pick(user, title, rows, i => tcs.TrySetResult(i))) return -2;
+                // the answer to the previous action goes on top of this window
+                int shift = 0; var note = TakePending(user);
+                if (!string.IsNullOrEmpty(note))
+                {
+                    var top = new List<(string Text, string Button)> { ("<b>Result</b>", null) };
+                    foreach (var line in note.Split('\n')) if (!string.IsNullOrWhiteSpace(line)) top.Add((line, null));
+                    shift = top.Count; top.AddRange(rows); rows = top;
+                }
+                if (!NativeList.Pick(user, title, rows, i => tcs.TrySetResult(i))) { if (!string.IsNullOrEmpty(note)) ShowNow(p, note); return -2; }
                 var done = await Task.WhenAny(tcs.Task, Task.Delay(TimeSpan.FromMinutes(20)));
-                if (done == tcs.Task) return tcs.Task.Result;
+                if (done == tcs.Task) { int r = tcs.Task.Result; return r < 0 ? r : r < shift ? -1 : r - shift; }
                 tcs.TrySetResult(-1);
                 try { Eco.Gameplay.Systems.ViewEditor.CloseForUser(user, Eco.Gameplay.Systems.ViewEditor.WindowType.Simple); } catch { }
                 return -1;
@@ -102,7 +110,29 @@ namespace LiberianiaCompanies
         }
         static async Task<bool> Confirm(Player p, string text) { try { return await p.ConfirmBox(Localizer.DoStr(text)); } catch { return false; } }
         // 0.8.0: long answers in a window that stays until closed (feedback 17-12: the pop-up disappeared too fast).
+        // 0.9.0 (feedback 17-12: the info window opened behind the menu and closed it): while the window menu is on, the answer to an
+        // action is kept and shown at the top of the next menu window, instead of in a second window on top of it.
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Pending = new System.Collections.Concurrent.ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        static string TakePending(User user) => user != null && Pending.TryRemove(user.Name, out var t) ? t : null;
+        static void Flush(Player p) { var t = TakePending(p?.User); if (!string.IsNullOrEmpty(t)) ShowNow(p, t); }
+
         static void Say(Player p, string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            if (S.WindowMenu && p?.User != null) { Pending.AddOrUpdate(p.User.Name, text, (k, old) => old + "\n" + text); return; }
+            ShowNow(p, text);
+        }
+
+        /// <summary>0.9.0: a text the player reads inside the menu window; "Back" returns to the menu. Falls back to Eco's info panel.</summary>
+        static async Task Read(Player p, User user, string title, string text)
+        {
+            var rows = new List<(string Text, string Button)>();
+            foreach (var line in (text ?? "").Split('\n')) if (!string.IsNullOrWhiteSpace(line)) rows.Add((line, null));
+            rows.Add(("Back to the menu", "Back"));
+            if (await PickWindow(p, user, title, rows) == -2) Panel(p, title, text);
+        }
+
+        static void ShowNow(Player p, string text)
         {
             try
             {
@@ -300,13 +330,13 @@ namespace LiberianiaCompanies
         {
             while (true)
             {
-                bool board, member, employee, hasShares, pays; string header; int nMembers, nBoard, nEmployees, nRules, nDeeds, nActivities, nOpen, nInvites; string feeText;
+                bool board, member, employee, hasShares, pays, solo; string header; int nMembers, nBoard, nEmployees, nRules, nDeeds, nActivities, nOpen, nInvites; string feeText;
                 lock (CompaniesPlugin.Lock)
                 {
                     var c = Companies.Find(companyName); var f = c == null ? null : Companies.Form(c.Form);
                     if (c == null || f == null) return;
                     board = Companies.IsBoard(c, user); member = Companies.IsMember(c, f, user); employee = Companies.IsEmployee(c, user);
-                    hasShares = f.HasShares; pays = f.Profit != ProfitRule.None;
+                    hasShares = f.HasShares; pays = f.Profit != ProfitRule.None; solo = f.MaxMembers == 1 && !f.HasShares;
                     nMembers = Companies.Holdings(c, f).Count; nBoard = c.Board.Count; nEmployees = c.Employees.Count; nRules = c.Employees.Sum(e => e.Rules?.Count ?? 0);
                     nDeeds = c.Deeds.Count; nActivities = c.Activities?.Count ?? 0; nInvites = c.Invites.Count + (c.BoardInvites?.Count ?? 0);
                     nOpen = CompaniesPlugin.Data.Proposals.Count(x => !x.Done && x.CompanyId == c.Id);
@@ -320,7 +350,7 @@ namespace LiberianiaCompanies
                 void Add(string text, string button, string act) { rows.Add((text, button, act)); }
                 Head("Company");
                 Add("Overview: form, account, members, board and rules", "Open", "info");
-                if (decides) Add("Members and board: " + nMembers + " member" + (nMembers == 1 ? "" : "s") + ", " + nBoard + " on the board" + (nInvites > 0 ? ", " + nInvites + " invitation" + (nInvites == 1 ? "" : "s") + " open" : ""), "Manage", "people");
+                if (decides && !solo) Add("Members and board: " + nMembers + " member" + (nMembers == 1 ? "" : "s") + ", " + nBoard + " on the board" + (nInvites > 0 ? ", " + nInvites + " invitation" + (nInvites == 1 ? "" : "s") + " open" : ""), "Manage", "people");
                 Add("Proposals: " + (nOpen == 0 ? "none open" : nOpen + " open"), "Vote", "vote");
                 if (S.WagesEnabled)
                 {
@@ -357,8 +387,16 @@ namespace LiberianiaCompanies
                 switch (choice)
                 {
                     case "back": return;
-                    case "info": CompaniesCommands.Info(user, companyName); return;
-                    case "wages": CompaniesCommands.Wages(user, companyName); return;
+                    case "info":
+                    {
+                        string text; lock (CompaniesPlugin.Lock) { var c = Companies.Find(companyName); text = c == null ? "This company no longer exists." : Companies.InfoText(c); }
+                        await Read(p, user, companyName, text); break;
+                    }
+                    case "wages":
+                    {
+                        string text; lock (CompaniesPlugin.Lock) { var c = Companies.Find(companyName); text = c == null ? "This company no longer exists." : c.Employees.Count == 0 ? "No employees yet. Add one with \"Add a wage rule for someone\": the first wage rule makes that player an employee." : Companies.WageText(c); }
+                        await Read(p, user, "Wages of " + companyName, text); break;
+                    }
                     case "wage": await WageWizard(p, user, companyName); break;
                     case "vote": await VoteWizard(p, user); break;
                     case "payroll": Say(p, Companies.Payroll(user, companyName)); break;
@@ -372,7 +410,7 @@ namespace LiberianiaCompanies
                     case "fees": if (await FeeWizard(p, user, companyName, decides)) return; break;
                     case "profit": await ProfitWizard(p, user, companyName); break;
                     case "profitoff": Say(p, "Profit sharing (payouts to members) is not switched on yet on this server. The admins switch the parts of this test on one at a time: wages first, then profit sharing, then trading units."); break;
-                    case "help": Panel(p, "Company menu explained", MenuHelp); break;
+                    case "help": await Read(p, user, "Company menu explained", MenuHelp); break;
                     case "units":
                     {
                         var to = await PickPlayer(p, "Hand units to whom?"); if (to == null) break;
