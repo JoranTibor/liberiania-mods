@@ -1,8 +1,8 @@
-# Liberiania Companies 0.5.1 - guide for players and testers
+# Liberiania Companies 0.8.0 - guide for players and testers
 
 Companies are a choice, like everything in Eco. A company is a name, an ordinary Eco bank account and a list of people. Its **legal form** sets the rules: who can join, who decides, how profit is shared and who is liable.
 
-This is a **test version**. Wages come first. Profit payouts and units (shares) are built and follow once wages work.
+This is a **test version**. Wages came first; **profit sharing is the test step now** (section 3d). Trading units (shares) follows later.
 
 ## 1. Start in two minutes
 1. Type **`/companies`**. A menu opens. You never have to remember a command.
@@ -39,7 +39,7 @@ You see the finished rule in plain words before you confirm. It then becomes a *
 
 **Good to know**
 - Several rules add up. Example: 5 per hour online, plus 0.50 per action on company land.
-- The board makes land company property by standing on a deed and choosing **Make the deed I stand on company property**.
+- The board counts land as company land by standing on a deed and choosing **Count the deed I stand on as company land**. This only tells the mod which deeds belong to the company (for wage rules and activities). It does not change who may use the deed: do that in the deed's **Who can access**, where you can add the titles "<company> Board" and "<company> Staff".
 - Wages are ordinary Eco bank transfers from the company account: taxes and laws apply.
 - Earned wages are paid when the employee logs in, when someone uses the company menu, or with **Pay earned wages now**.
 - No money in the company? The wage stays owed and is paid when money comes in.
@@ -59,7 +59,7 @@ You see the finished rule in plain words before you confirm. It then becomes a *
 ## 3b. Joining and membership fees (new in 0.5.0)
 **Joining always needs your own yes.**
 - You ask yourself: main menu > **Ask to join a company**. Where joining is not open, the members vote first.
-- Or the members invite you (**Members and board** > **Invite a new member**). You then get a pop-up in `/companies`: accept, decline or decide later. You see what joining costs before you accept.
+- Or the members invite you (**Members and board** > **Invite a new member**). You then get a pop-up in `/companies`: accept, decline or decide later. You see what joining costs, and in a partnership or private company how many units you get, before you accept.
 
 **A membership fee** is one rule, decided by the members:
 
@@ -73,7 +73,15 @@ Your company > **Membership fee** > **Propose what membership costs**: amount, o
 - Not enough money? The rest stays owed (at most 12 periods). Away for more than 14 days? Those periods are not charged.
 - **Membership fee** > **See the fee and what every member paid** shows who paid and who owes.
 
-Forms where you join by vote or freely: cooperative, association, foundation. In a partnership or private company you join by receiving units (that module comes later).
+Forms where you join by vote or freely: cooperative, association, foundation.
+
+**Partnership and private company (new in 0.8.0).** New members get **new units**. The member who invites says how many; the menu suggests the average of what the current members hold and shows the share that gives. Everyone's own units stay the same, but they become a smaller part of the whole. Example: A has 60 units and B has 40. C joins with 50 new units. C then owns 50 of 150 = 33 %, A 40 % and B 27 %. The company votes on it (partnership: one vote per member; private company: votes by units), and then the new member accepts or declines.
+
+**Buy-in** is one payment a new member makes to the company account when joining (0 = free). It is decided by vote under **Members and board**.
+
+**Members and the board are two things.** Members own the company: they vote and share in the profit. The board runs it and manages the bank account; a board member does not have to be a member. **A board seat needs the player's own yes (new in 0.8.0):** after the vote the player gets an invitation in `/companies` and joins the board, and becomes manager of the account, only after accepting.
+
+Not sure what a menu option does? Your company > **What do these options mean?**
 
 ## 3c. Activities: hotel, flats, shop (new in 0.7.0)
 - The legal form says **how** the company is run. An activity says **what** it does. One company can have several.
@@ -84,6 +92,9 @@ Forms where you join by vote or freely: cooperative, association, foundation. In
 - Residents get the Eco title **"<activity> Guests"** (hotel) or **"<activity> Tenants"** (flats) within 5 minutes. Give that title access to the doors and beds of the hotel, and nothing else.
 - A casino of Liberiania Casino that you open with the company account shows up here by itself.
 - Strange Loop Games is working on Hotel and Flat residency types. When they arrive, the overview shows the type per deed.
+
+## 3d. Profit sharing (test step since 0.8.0)
+Your company > **Profit: payout, sharing rule, reserve**. The board or the members propose a payout from the company account; after the vote the money goes to the members by the sharing rule of the legal form (by units, equally, or by wages paid), and a part can stay behind as a reserve. A partnership needs at least two members before it can pay out. If the server has profit sharing switched off, the menu says so.
 
 ## 4. Voting
 **Vote on proposals** in the main menu shows what you can vote on. A proposal is decided at once when the outcome can no longer change; otherwise after 48 hours, by the votes that were cast.
@@ -101,7 +112,7 @@ Two players, about 30 minutes. Tick each line and note anything that differs.
 | 3 | Transfer some money to the Test Works account | The balance shows in the company menu |
 | 4 | Add a wage rule: second player, time online, own number of hours, fixed amount 2. For a quick test type `/company wage Test Works, <player>, online, 0.1, 2` (2 per 6 minutes) | The rule shows under **Wages**, progress climbs every minute |
 | 5 | After 6 minutes: **Pay earned wages now** | The employee receives 2; both bank ledgers show the transfer (is tax taken?) |
-| 6 | Stand on a deed you own > **Make the deed I stand on company property**; add a rule with "Only time on a company deed counts" | That rule only fills while the employee stands on that deed |
+| 6 | Stand on a deed you own > **Count the deed I stand on as company land**; add a rule with "Only time on a company deed counts" | That rule only fills while the employee stands on that deed |
 | 7 | Add a rule "fixed amount plus a bonus for every action", minimum 2 actions; let the employee chop, dig or craft on the deed | The bonus is paid; with fewer than 2 actions the period pays nothing |
 | 8 | Add a rule with time "All time", a percentage of the company's money | It also fills while the employee is offline |
 | 9 | Empty the company account, wait a period, pay | "owed, the company has no money"; paid after money returns |
@@ -114,6 +125,9 @@ Two players, about 30 minutes. Tick each line and note anything that differs.
 | 17 | Propose 1 every period, own number of hours: 1 | After the vote every online member pays 1 at once, and again after an hour (open the menu); a message tells you |
 | 18 | A member without money | Stays owed, shows under "what every member paid", paid when money comes in |
 | 19 | Propose a higher fee | A new vote; the old fee stays until it passes |
+| 20 | Partnership: **Invite a new member**, choose the units | Proposal shows the units and the share; after the vote the player sees the same in the invitation and gets the units on accepting |
+| 21 | **Propose someone for the board** | After the vote the player gets an invitation; only after accepting they are on the board and manage the account |
+| 22 | **Profit** > propose a payout | After the vote every member gets their share; the reserve stays on the account |
 | 13 | After the next server restart | Companies, rules and progress are still there |
 
 ## 7. Feedback
@@ -124,7 +138,7 @@ Post in the **Liberiania Companies** thread in #suggestions on our Discord:
 - ideas: which wage rule, legal form or menu choice do you miss?
 
 ## 8. Not in this version
-No stock exchange, no public company, no bank and no law actions yet. Payouts and units are switched off until wages work.
+No stock exchange, no public company, no bank and no law actions yet. Trading units is switched off until profit sharing works.
 
 ## 9. Commands, for people who prefer typing
 `/companies` opens the menu; `/company help` lists all commands. The most used:
