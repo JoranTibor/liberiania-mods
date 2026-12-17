@@ -44,7 +44,7 @@ A **living, never ending Eco world** (NL/ENG). Never wiped, no meteor, **your bu
 | [Town Stats (beta)](mods/TownStats/) | 1.1.0-beta | [mod.io](https://mod.io/g/eco/m/town-stats) | web page in the server's web menu; mod.io has 1.0.0-beta for now |
 | [Work Order Needs](mods/WorkOrderNeeds/) | 1.1.0 | [mod.io](https://mod.io/g/eco/m/work-order-needs) | optional: Shopping List by bushusuper |
 
-**Tool:** [Eco Server Watchdog (Windows)](tools/EcoServerWatchdog/) 1.3.0 ([mod.io](https://mod.io/g/eco/m/eco-server-watchdog-windows)): PowerShell scripts that restart a Windows Eco server after a crash or power cut roll back a broken mod update and put DLL mod updates in place at the next start.
+**Tool:** [Eco Server Watchdog (Windows)](tools/EcoServerWatchdog/) 1.3.0 ([mod.io](https://mod.io/g/eco/m/eco-server-watchdog-windows)): PowerShell scripts that restart a Windows Eco server after a crash or power cut, roll back a broken mod update and put DLL mod updates in place at the next start.
 
 Changes per version: [CHANGELOG.md](CHANGELOG.md) and the README in each mod folder.
 
