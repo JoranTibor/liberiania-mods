@@ -1,3 +1,5 @@
+// Liberiania Companies (light) 0.8.0 - test version. 0.8.0 (feedback 17-12): partnership and private company take members
+// (equal share), a board seat needs the player's own yes, long messages in a window, explanations in the menu, profit sharing.
 // Liberiania Companies (light) 0.7.0 - test version. 0.6.0: every company is also a pair of Eco titles (Board, Staff).
 // 0.7.0: activities (hotel, flats, shop, other; casinos from Liberiania Casino) next to the legal form, see Activities.cs.
 // Companies as a choice: one register of units, legal forms as rule sets, decisions by vote, payouts by the form's rule.
@@ -112,6 +114,10 @@ namespace LiberianiaCompanies
         public Dictionary<string, MemberDues> Dues { get; set; } = new Dictionary<string, MemberDues>();
         /// <summary>Players the members voted to admit; they become a member when they accept themselves.</summary>
         public List<string> Invites { get; set; } = new List<string>();
+        /// <summary>0.8.0: players the company voted onto the board; they join the board only after accepting in /companies.</summary>
+        public List<string> BoardInvites { get; set; } = new List<string>();
+        /// <summary>0.8.0: units the company agreed to issue to an invited member (name -> units).</summary>
+        public Dictionary<string, long> InviteUnits { get; set; } = new Dictionary<string, long>();
         /// <summary>Ids of the company's Eco titles ("Board" and "Staff"), 0 = not made yet.</summary>
         public int BoardTitleId { get; set; }
         public int StaffTitleId { get; set; }
@@ -212,7 +218,7 @@ namespace LiberianiaCompanies
             catch (Exception e) { Note("wage sample failed: " + e.Message); }
         }
 
-        public const string Version = "0.7.0";
+        public const string Version = "0.8.0";
         public static CompaniesPlugin Obj;
         public static CompaniesSettings Settings = new CompaniesSettings().Fill();
         public static CompaniesData Data = new CompaniesData();
@@ -449,6 +455,7 @@ namespace LiberianiaCompanies
                     var f = Form(c.Form);
                     if (f != null && c.Fee != null && c.Fee.Active && IsMember(c, f, u) && CollectDues(c, f, u.Name)) changed = true;
                     if (c.Invites.Contains(u.Name, StringComparer.OrdinalIgnoreCase)) invited.Add(c.Name);
+                    if (c.BoardInvites != null && c.BoardInvites.Contains(u.Name, StringComparer.OrdinalIgnoreCase)) invited.Add(c.Name + " (board seat)");
                 }
                 if (changed) CompaniesPlugin.SaveData();
                 if (invited.Count > 0) try { u.Player?.InfoBoxLocStr("You are invited to join " + string.Join(", ", invited) + ". Type /companies to accept or decline."); } catch { }
@@ -510,13 +517,43 @@ namespace LiberianiaCompanies
         public static string JoinCostText(Company c, LegalForm f)
         {
             var parts = new List<string>();
-            if (f.HasShares && c.BuyIn > 0) parts.Add("buy-in " + Money(c.BuyIn) + " " + c.Currency);
+            if (f.HasShares && c.BuyIn > 0) parts.Add("buy-in " + Money(c.BuyIn) + " " + c.Currency + " (one payment)");
             if (S.FeesEnabled && c.Fee != null && c.Fee.Active) parts.Add("membership fee " + c.Fee.Describe(c.Currency) + (c.Fee.Periodic ? " (the first period is due on joining)" : ""));
-            return parts.Count == 0 ? "Joining is free." : "Joining costs: " + string.Join("; ", parts) + ".";
+            return (parts.Count == 0 ? "Joining is free." : "Joining costs: " + string.Join("; ", parts) + ".");
+        }
+
+        public static string JoinCostText(Company c, LegalForm f, long give) => JoinCostText(c, f) + (IssuesUnits(f) ? " " + ShareText(c, f, give) : "");
+
+        /// <summary>0.8.0: in a partnership or private company a new member gets newly issued units; the vote decides how many.</summary>
+        public static bool IssuesUnits(LegalForm f) => f != null && f.HasShares && f.MaxStakePerMember >= 1.0;
+
+        public static string ShareText(Company c, LegalForm f, long give)
+        {
+            long now = Holdings(c, f).Values.Sum(), all = now + give;
+            return "The new member gets " + give + " new units: " + Math.Round(100.0 * give / Math.Max(1, all), 1) + " % of the company. The members' units stay the same but are then " + now + " of " + all + " units, so every current share shrinks by the same factor.";
+        }
+
+        public static long InvitedUnits(Company c, LegalForm f, string name) => IssuesUnits(f) ? AgreedUnits(c, f, name) : 0;
+
+        static long AgreedUnits(Company c, LegalForm f, string name)
+        {
+            if (c.InviteUnits != null) foreach (var kv in c.InviteUnits) if (string.Equals(kv.Key, name, StringComparison.OrdinalIgnoreCase) && kv.Value > 0) return kv.Value;
+            return NewMemberUnits(c, f);
+        }
+
+        static void ForgetInviteUnits(Company c, string name) { if (c.InviteUnits == null) return; foreach (var k in c.InviteUnits.Keys.Where(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase)).ToList()) c.InviteUnits.Remove(k); }
+
+        /// <summary>0.8.0: units for a new member. Forms with one unit per member: 1. Partnership and private company: the average
+        /// holding of the current members, so a new partner gets an equal share (decided by the vote that admitted them).</summary>
+        public static long NewMemberUnits(Company c, LegalForm f)
+        {
+            if (!f.HasShares || f.MaxStakePerMember < 1.0) return 1;
+            var h = Holdings(c, f);
+            return h.Count == 0 ? Math.Max(1, S.InitialUnits) : Math.Max(1, (long)Math.Round(h.Values.Average()));
         }
 
         /// <summary>Make a player a member. Only called with the player's own yes: they applied themselves, or they accepted an invitation.</summary>
-        static string JoinNow(Company c, LegalForm f, User u)
+        static string JoinNow(Company c, LegalForm f, User u, long give = 0)
         {
             if (IsMember(c, f, u)) return u.Name + " is already a member.";
             if (f.MaxMembers > 0 && Holdings(c, f).Count >= f.MaxMembers) return "Not joined: this legal form allows no more members.";
@@ -526,14 +563,16 @@ namespace LiberianiaCompanies
                 var err = Pay(u.BankAccount, Account(c), Cur(c.Currency), cost, "Joining " + c.Name, u);
                 if (err != null) return "Not joined: the " + Money(cost) + " " + c.Currency + " to join could not be paid (" + err + ").";
             }
-            if (f.HasShares) c.Units[u.Name] = (c.Units.TryGetValue(u.Name, out var has) ? has : 0) + 1;
+            long units = !f.HasShares ? 0 : !IssuesUnits(f) ? 1 : give > 0 ? give : AgreedUnits(c, f, u.Name);
+            if (f.HasShares) c.Units[u.Name] = (c.Units.TryGetValue(u.Name, out var has) ? has : 0) + units;
             else if (!c.Board.Contains(u.Name, StringComparer.OrdinalIgnoreCase)) c.Board.Add(u.Name);
+            ForgetInviteUnits(c, u.Name);
             c.Invites.RemoveAll(n => string.Equals(n, u.Name, StringComparison.OrdinalIgnoreCase));
             var d = DuesOf(c, u.Name); d.Since = Now; d.NextDue = DateTime.UtcNow; d.LastSeen = DateTime.UtcNow;
             if (S.FeesEnabled && c.Fee != null && c.Fee.Active && !c.Fee.Periodic) d.PaidTotal += c.Fee.Amount;
             LogLine(c, u.Name + " joined" + (cost >= 0.01 ? " and paid " + Money(cost) : ""));
             CollectDues(c, f, u.Name);
-            return u.Name + " is now a member of " + c.Name + (cost >= 0.01 ? " and paid " + Money(cost) + " " + c.Currency : "") + ".";
+            return u.Name + " is now a member of " + c.Name + (cost >= 0.01 ? " and paid " + Money(cost) + " " + c.Currency : "") + (IssuesUnits(f) ? " and got " + units + " units" : "") + ".";
         }
 
         /// <summary>Answer an invitation.</summary>
@@ -545,11 +584,39 @@ namespace LiberianiaCompanies
                 if (!c.Invites.Contains(user.Name, StringComparer.OrdinalIgnoreCase)) return "You have no invitation from " + c.Name + ".";
                 string result;
                 if (accept) result = JoinNow(c, f, user);
-                else { c.Invites.RemoveAll(n => string.Equals(n, user.Name, StringComparison.OrdinalIgnoreCase)); LogLine(c, user.Name + " declined the invitation"); result = "You declined the invitation of " + c.Name + "."; }
+                else { c.Invites.RemoveAll(n => string.Equals(n, user.Name, StringComparison.OrdinalIgnoreCase)); ForgetInviteUnits(c, user.Name); LogLine(c, user.Name + " declined the invitation"); result = "You declined the invitation of " + c.Name + "."; }
                 CompaniesPlugin.SaveData();
                 return result;
             }
         }
+
+        /// <summary>0.8.0: put a player on the board and make them manager of the company account.</summary>
+        static string SeatOnBoard(Company c, User u)
+        {
+            if (!c.Board.Contains(u.Name, StringComparer.OrdinalIgnoreCase)) c.Board.Add(u.Name);
+            c.BoardInvites?.RemoveAll(n => string.Equals(n, u.Name, StringComparison.OrdinalIgnoreCase));
+            var account = Account(c);
+            try { if (account != null && !account.DualPermissions.ManagerSet.HasUser(u)) account.DualPermissions.ManagerSet.Add(u); } catch (Exception e) { return u.Name + " is on the board, but could not be made manager of the account: " + e.Message; }
+            LogLine(c, u.Name + " joined the board");
+            return u.Name + " is now on the board of " + c.Name + " and manages its account.";
+        }
+
+        /// <summary>0.8.0: answer an invitation onto the board.</summary>
+        public static string AnswerBoardInvite(User user, string company, bool accept)
+        {
+            lock (CompaniesPlugin.Lock)
+            {
+                var no = Start(user, company, out var c, out var f); if (no != null) return no;
+                if (c.BoardInvites == null || !c.BoardInvites.Contains(user.Name, StringComparer.OrdinalIgnoreCase)) return "You have no board invitation from " + c.Name + ".";
+                string result;
+                if (accept) result = SeatOnBoard(c, user);
+                else { c.BoardInvites.RemoveAll(n => string.Equals(n, user.Name, StringComparison.OrdinalIgnoreCase)); LogLine(c, user.Name + " declined the board seat"); result = "You declined the board seat at " + c.Name + "."; }
+                CompaniesPlugin.SaveData();
+                return result;
+            }
+        }
+
+        public static List<string> BoardInvitesFor(User user) => D.Companies.Where(c => !c.Closed && c.BoardInvites != null && c.BoardInvites.Contains(user.Name, StringComparer.OrdinalIgnoreCase)).Select(c => c.Name).ToList();
 
         public static List<string> InvitesFor(User user) => D.Companies.Where(c => !c.Closed && c.Invites.Contains(user.Name, StringComparer.OrdinalIgnoreCase)).Select(c => c.Name).ToList();
 
@@ -606,7 +673,7 @@ namespace LiberianiaCompanies
                 RefreshEmployeeNames();
                 LogLine(c, "deed \"" + d.Name + "\" registered by " + user.Name);
                 CompaniesPlugin.SaveData();
-                return "\"" + d.Name + "\" now counts as property of " + c.Name + " for the wage rules.";
+                return "\"" + d.Name + "\" now counts as company land of " + c.Name + " (for wage rules and activities). This does not change who may use the deed: in the deed's \"Who can access\" you can add the title \"" + c.Name + " Board\" or \"" + c.Name + " Staff\".";
             }
         }
 
@@ -800,10 +867,12 @@ namespace LiberianiaCompanies
                     if (IsMember(c, f, u)) return u.Name + " is already a member.";
                     if (f.MaxMembers > 0 && Holdings(c, f).Count >= f.MaxMembers) return "Not admitted: this form allows no more members.";
                     // Nobody becomes a member (and pays, or becomes liable) without their own yes.
-                    if (string.Equals(p.By, p.A, StringComparison.OrdinalIgnoreCase)) return JoinNow(c, f, u);
+                    if (string.Equals(p.By, p.A, StringComparison.OrdinalIgnoreCase)) return JoinNow(c, f, u, p.Units);
                     if (!c.Invites.Contains(u.Name, StringComparer.OrdinalIgnoreCase)) c.Invites.Add(u.Name);
-                    try { u.Player?.InfoBoxLocStr(c.Name + " invites you to become a member. " + JoinCostText(c, f) + " Type /companies to accept or decline."); } catch { }
-                    return u.Name + " is invited and becomes a member after accepting in the /companies menu. " + JoinCostText(c, f);
+                    if (IssuesUnits(f) && p.Units > 0) { if (c.InviteUnits == null) c.InviteUnits = new Dictionary<string, long>(); ForgetInviteUnits(c, u.Name); c.InviteUnits[u.Name] = p.Units; }
+                    long give = IssuesUnits(f) ? AgreedUnits(c, f, u.Name) : 0;
+                    try { u.Player?.InfoBoxLocStr(c.Name + " invites you to become a member. Type /companies to see the terms and accept or decline."); } catch { }
+                    return u.Name + " is invited and becomes a member after accepting in the /companies menu. " + JoinCostText(c, f, give);
                 }
                 case "fee":
                 {
@@ -840,9 +909,16 @@ namespace LiberianiaCompanies
                 {
                     var u = UserByName(p.A);
                     if (u == null) return "Not added: player not found.";
-                    if (!c.Board.Contains(u.Name, StringComparer.OrdinalIgnoreCase)) c.Board.Add(u.Name);
-                    try { if (account != null && !account.DualPermissions.ManagerSet.HasUser(u)) account.DualPermissions.ManagerSet.Add(u); } catch (Exception e) { return u.Name + " is on the board, but could not be made manager of the account: " + e.Message; }
-                    return u.Name + " is now on the board and manages the account.";
+                    if (c.Board.Contains(u.Name, StringComparer.OrdinalIgnoreCase)) return u.Name + " is already on the board.";
+                    // 0.8.0: nobody gets a board seat (and manages the account, and becomes liable) without their own yes.
+                    if (!string.Equals(p.By, p.A, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (c.BoardInvites == null) c.BoardInvites = new List<string>();
+                        if (!c.BoardInvites.Contains(u.Name, StringComparer.OrdinalIgnoreCase)) c.BoardInvites.Add(u.Name);
+                        try { u.Player?.InfoBoxLocStr(c.Name + " invites you onto its board. Type /companies to accept or decline."); } catch { }
+                        return u.Name + " is invited onto the board and joins it after accepting in the /companies menu.";
+                    }
+                    return SeatOnBoard(c, u);
                 }
                 case "board-remove":
                 {
@@ -964,7 +1040,7 @@ namespace LiberianiaCompanies
             }
         }
 
-        public static string Admit(User user, string company, string player)
+        public static string Admit(User user, string company, string player, long units = 0)
         {
             lock (CompaniesPlugin.Lock)
             {
@@ -972,18 +1048,20 @@ namespace LiberianiaCompanies
                 var target = UserByName(player);
                 if (target == null) return "Player not found.";
                 if (IsMember(c, f, target)) return target.Name + " is already a member.";
-                if (f.HasShares && f.MaxStakePerMember >= 1.0) return "In a " + f.DisplayName + " you become a member by receiving units: /company transfer.";
                 if (f.Admission == Admission.FoundersOnly) return f.DisplayName + " takes no new members.";
                 bool self = string.Equals(target.Name, user.Name, StringComparison.OrdinalIgnoreCase);
+                // 0.8.0: the proposal names the units the new member gets; the vote (per share or per member, by the legal form) decides.
+                long give = IssuesUnits(f) ? (units > 0 ? units : NewMemberUnits(c, f)) : 0;
                 if (f.Admission == Admission.Open && self)
                 {
-                    var p = new Proposal { Id = D.NextId++, CompanyId = c.Id, Kind = Decision.Ordinary, What = "admit", A = target.Name, By = user.Name, Created = Now, Done = true };
+                    var p = new Proposal { Id = D.NextId++, CompanyId = c.Id, Kind = Decision.Ordinary, What = "admit", A = target.Name, Units = give, By = user.Name, Created = Now, Done = true };
                     p.Outcome = Execute(p, c, f, user); D.Proposals.Add(p); LogLine(c, p.Outcome); CompaniesPlugin.SaveData();
                     return p.Outcome;
                 }
-                if (self) return Propose(user, c, f, f.Admission == Admission.BoardApproval ? Decision.Board : Decision.Ordinary, "admit", target.Name, "", 0, 0, target.Name + " asks to join. " + JoinCostText(c, f));
+                string terms = IssuesUnits(f) ? " with " + give + " new units (" + Math.Round(100.0 * give / Math.Max(1, Holdings(c, f).Values.Sum() + give), 1) + " % of the company)" : "";
+                if (self) return Propose(user, c, f, f.Admission == Admission.BoardApproval ? Decision.Board : Decision.Ordinary, "admit", target.Name, "", 0, give, target.Name + " asks to join" + terms + ". " + JoinCostText(c, f));
                 if (!IsMember(c, f, user) && !IsBoard(c, user)) return "Only members of " + c.Name + " can invite someone. You can ask to join yourself.";
-                return Propose(user, c, f, f.Admission == Admission.BoardApproval ? Decision.Board : Decision.Ordinary, "admit", target.Name, "", 0, 0, "admit " + target.Name);
+                return Propose(user, c, f, f.Admission == Admission.BoardApproval ? Decision.Board : Decision.Ordinary, "admit", target.Name, "", 0, give, "admit " + target.Name + terms);
             }
         }
 

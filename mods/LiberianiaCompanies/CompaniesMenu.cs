@@ -49,7 +49,17 @@ namespace LiberianiaCompanies
             catch { return null; }
         }
         static async Task<bool> Confirm(Player p, string text) { try { return await p.ConfirmBox(Localizer.DoStr(text)); } catch { return false; } }
-        static void Say(Player p, string text) { try { p.InfoBoxLocStr(text); } catch { } }
+        // 0.8.0: long answers in a window that stays until closed (feedback 17-12: the pop-up disappeared too fast).
+        static void Say(Player p, string text)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(text)) return;
+                if (text.Length > 120 || text.Contains("\n")) p.OpenInfoPanel("Companies", text, "LiberianiaCompanies");
+                else p.InfoBoxLocStr(text);
+            }
+            catch { }
+        }
         static void Panel(Player p, string title, string text) { try { p.OpenInfoPanel(title, text, "LiberianiaCompanies"); } catch { } }
         static string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
 
@@ -72,14 +82,16 @@ namespace LiberianiaCompanies
             var later = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // invitations the player wants to decide on later: asked once per menu
             while (true)
             {
-                List<Company> mine; int open; List<string> invites;
+                List<Company> mine; int open; List<string> invites, boardInvites;
                 lock (CompaniesPlugin.Lock)
                 {
                     mine = CompaniesPlugin.Data.Companies.Where(c => !c.Closed && Involved(c, user)).OrderBy(c => c.Name).ToList();
                     open = VotableProposals(user).Count;
                     invites = Companies.InvitesFor(user).Where(n => !later.Contains(n)).ToList();
+                    boardInvites = Companies.BoardInvitesFor(user).Where(n => !later.Contains("board:" + n)).ToList();
                 }
                 if (invites.Count > 0) { later.Add(invites[0]); await InviteWizard(p, user, invites[0]); continue; }
+                if (boardInvites.Count > 0) { later.Add("board:" + boardInvites[0]); await BoardInviteWizard(p, user, boardInvites[0]); continue; }
                 var options = new List<string>();
                 foreach (var c in mine) options.Add(c.Name);
                 int first = options.Count;
@@ -243,8 +255,8 @@ namespace LiberianiaCompanies
                     Add("Wages: employees, rules and progress", "wages");
                     if (decides) Add("Add a wage rule for someone", "wage");
                     Add("Pay earned wages now", "payroll");
-                    if (board) Add("Make the deed I stand on company property", "deed");
-                    if (board) Add("Remove the deed I stand on from the company", "undeed");
+                    if (board) Add("Count the deed I stand on as company land (wage rules, activities)", "deed");
+                    if (board) Add("Stop counting the deed I stand on as company land", "undeed");
                     if (decides) Add("Remove someone's wage rules, or end their employment", "endwage");
                     if (employee) Add("Quit my job here", "quit");
                 }
@@ -252,9 +264,11 @@ namespace LiberianiaCompanies
                 if (decides) Add("Members and board", "people");
                 if (S.FeesEnabled && (decides || member)) Add("Membership fee: rule, who paid, propose a change", "fees");
                 if (S.PayoutsEnabled && pays && decides) Add("Profit: payout, sharing rule, reserve", "profit");
+                else if (!S.PayoutsEnabled && pays && decides) Add("Profit sharing (not switched on yet on this server)", "profitoff");
                 if (S.UnitsEnabled && hasShares && member) Add("Hand units to someone", "units");
                 if (decides) Add("Change legal form or dissolve", "form");
                 if (member) Add("Leave this company", "leave");
+                Add("What do these options mean?", "help");
                 Add("Back", "back");
 
                 int i = await Pick(p, header, options);
@@ -275,6 +289,8 @@ namespace LiberianiaCompanies
                     case "activities": await ActivitiesWizard(p, user, companyName, board); break;
                     case "fees": if (await FeeWizard(p, user, companyName, decides)) return; break;
                     case "profit": await ProfitWizard(p, user, companyName); break;
+                    case "profitoff": Say(p, "Profit sharing (payouts to members) is not switched on yet on this server. The admins switch the parts of this test on one at a time: wages first, then profit sharing, then trading units."); break;
+                    case "help": Panel(p, "Company menu explained", MenuHelp); break;
                     case "units":
                     {
                         var to = await PickPlayer(p, "Hand units to whom?"); if (to == null) break;
@@ -388,19 +404,53 @@ namespace LiberianiaCompanies
 
         static async Task PeopleWizard(Player p, User user, string company)
         {
-            int k = await Pick(p, "Members and board of " + company, new List<string> { "Invite a new member (they accept themselves)", "Propose someone for the board", "Propose to remove someone from the board", "Propose the buy-in for new members", "Back" });
+            int k = await Pick(p, "<b>Members and board of " + company + "</b>\n" +
+                "Members own the company: they vote and share in the profit. The board runs it and manages the bank account; a board member does not have to be a member. Every choice here is a proposal the company votes on.",
+                new List<string> { "Invite a new member: a vote and a share; they accept themselves", "Propose someone for the board: runs the company; they accept themselves", "Propose to remove someone from the board", "Propose the buy-in: one payment a new member makes to join", "Back" });
             if (k < 0 || k > 3) return;
-            if (k == 3) { var a = await Number(p, "Buy-in per unit:", "per unit", 0, 0, 1000000, false); if (a != null) Say(p, Companies.Simple(user, company, Decision.Ordinary, "buyin", "", a.Value, "set the buy-in to " + N(a.Value), false)); return; }
+            if (k == 3) { var a = await Number(p, "Buy-in: what a new member pays once to join (0 = free):", "to join", 0, 0, 1000000, false); if (a != null) Say(p, Companies.Simple(user, company, Decision.Ordinary, "buyin", "", a.Value, "set the buy-in to " + N(a.Value), false)); return; }
             var who = await PickPlayer(p, "Who?"); if (who == null) return;
-            if (k == 0) Say(p, Companies.Admit(user, company, who));
+            if (k == 0)
+            {
+                // 0.8.0: partnership / private company: the proposal says how many new units the member gets (suggestion: the average holding).
+                bool issues; long suggest = 0, total = 0;
+                lock (CompaniesPlugin.Lock) { var c = Companies.Find(company); var f = c == null ? null : Companies.Form(c.Form); issues = Companies.IssuesUnits(f); if (issues) { suggest = Companies.NewMemberUnits(c, f); total = Companies.Holdings(c, f).Values.Sum(); } }
+                long units = 0;
+                if (issues)
+                {
+                    var n = await Number(p, "How many new units does " + who + " get? The members now hold " + total + " units together. " + suggest + " (the average member) gives " + who + " " + System.Math.Round(100.0 * suggest / System.Math.Max(1, total + suggest), 1) + " %; everyone else's share shrinks by the same factor.", "units", suggest, 1, 1000000, true);
+                    if (n == null) return; units = (long)n.Value;
+                }
+                Say(p, Companies.Admit(user, company, who, units));
+            }
             else Say(p, Companies.Simple(user, company, Decision.Board, k == 1 ? "board-add" : "board-remove", who, 0, (k == 1 ? "add " : "remove ") + who + (k == 1 ? " to" : " from") + " the board", false));
         }
+
+        static async Task BoardInviteWizard(Player p, User user, string company)
+        {
+            int k = await Pick(p, "<b>" + company + "</b> invites you onto its board.\nThe board runs the company and manages its bank account. You do not become a member by this.",
+                new List<string> { "Accept: join the board", "Decline", "Decide later" });
+            if (k == 0) Say(p, Companies.AnswerBoardInvite(user, company, true));
+            else if (k == 1) Say(p, Companies.AnswerBoardInvite(user, company, false));
+        }
+
+        const string MenuHelp =
+            "<b>Overview</b>: the company, its form, account, members, board and rules.\n" +
+            "<b>Wages</b>: employees and the rules that pay them; \"Pay earned wages now\" pays what is owed at once (otherwise it happens at login).\n" +
+            "<b>Add a wage rule</b>: a proposal: who, which time counts, how much per period, conditions.\n" +
+            "<b>Count the deed as company land</b>: wage rules that count time or actions on company land, and activities, use these deeds. It does not change who may use the deed; do that in the deed's \"Who can access\" with the titles \"<company> Board\" and \"<company> Staff\".\n" +
+            "<b>Activities</b>: what the company does: hotel, flats, shop, casino, with their deeds, residents and rent.\n" +
+            "<b>Members and board</b>: members own the company (vote, share in the profit). The board runs it and manages the account. Inviting a member and proposing a board seat are votes; the player then accepts or declines themselves. The buy-in is one payment a new member makes to join.\n" +
+            "<b>Membership fee</b>: a fee every member pays, once or every period, decided by vote.\n" +
+            "<b>Profit</b>: pay out money to the members, by the sharing rule of the legal form; part can stay as a reserve.\n" +
+            "<b>Change legal form or dissolve</b>: a vote with a larger majority.\n" +
+            "<b>Leave / Quit my job</b>: stop being a member, or stop being an employee.";
 
         // ---------- joining and membership fees ----------
         static async Task InviteWizard(Player p, User user, string company)
         {
             string cost;
-            lock (CompaniesPlugin.Lock) { var c = Companies.Find(company); var f = c == null ? null : Companies.Form(c.Form); if (c == null || f == null) return; cost = "<b>" + c.Name + "</b> (" + f.DisplayName + ") invites you to become a member.\n" + Companies.JoinCostText(c, f); }
+            lock (CompaniesPlugin.Lock) { var c = Companies.Find(company); var f = c == null ? null : Companies.Form(c.Form); if (c == null || f == null) return; cost = "<b>" + c.Name + "</b> (" + f.DisplayName + ") invites you to become a member.\n" + Companies.JoinCostText(c, f, Companies.InvitedUnits(c, f, user.Name)); }
             int k = await Pick(p, cost, new List<string> { "Accept: become a member", "Decline", "Decide later" });
             if (k == 0) Say(p, Companies.AnswerInvite(user, company, true));
             else if (k == 1) Say(p, Companies.AnswerInvite(user, company, false));

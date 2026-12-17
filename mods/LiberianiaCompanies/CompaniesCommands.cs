@@ -19,7 +19,17 @@ namespace LiberianiaCompanies
     [ChatCommandHandler]
     public static class CompaniesCommands
     {
-        static void Say(User user, string text) { try { user.Player?.InfoBoxLocStr(text); } catch { } }
+        // 0.8.0: long answers in a window that stays until closed (feedback 17-12: the pop-up disappeared too fast).
+        static void Say(User user, string text)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(text)) return;
+                if (text.Length > 120 || text.Contains("\n")) user.Player?.OpenInfoPanel("Companies", text, "LiberianiaCompanies");
+                else user.Player?.InfoBoxLocStr(text);
+            }
+            catch { }
+        }
         static void Panel(User user, string title, string text) { try { user.Player?.OpenInfoPanel(title, text, "LiberianiaCompanies"); } catch { } }
         static bool Blocked(User user)
         {
@@ -102,8 +112,8 @@ namespace LiberianiaCompanies
             if (text == null) Say(user, "No company with that name. See /company list."); else Panel(user, "Company", text);
         }
 
-        [ChatSubCommand("Company", "Propose a new member, or join where joining is open: /company admit <company>, <player>", ChatAuthorizationLevel.User)]
-        public static void Admit(User user, string company, string player) { if (Blocked(user)) return; Say(user, Companies.Admit(user, company, player)); }
+        [ChatSubCommand("Company", "Propose a new member, or join where joining is open: /company admit <company>, <player>[, <new units>] (units: partnership and private company; default = the average member)", ChatAuthorizationLevel.User)]
+        public static void Admit(User user, string company, string player, int units = 0) { if (Blocked(user)) return; Say(user, Companies.Admit(user, company, player, units)); }
 
         [ChatSubCommand("Company", "Ask to join a company: /company join <company>", ChatAuthorizationLevel.User)]
         public static void Join(User user, string company) { if (Blocked(user)) return; Say(user, Companies.Admit(user, company, user.Name)); }
