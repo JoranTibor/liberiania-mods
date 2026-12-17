@@ -1029,6 +1029,27 @@ namespace LiberianiaCompanies
             return null;
         }
 
+        /// <summary>0.9.0: what the profit menu shows: money on the account, the sharing rule, and (for an amount) who would get what.</summary>
+        public static string PayoutPreview(User user, string company, double amount)
+        {
+            lock (CompaniesPlugin.Lock)
+            {
+                var no = Start(user, company, out var c, out var f); if (no != null) return no;
+                double have = Balance(c); var h = Holdings(c, f);
+                string head = "On the account: " + Money(have) + " " + c.Currency + ". Sharing rule: " + ProfitOf(c, f) + ". Members: " + h.Count + ".";
+                if (f.Profit == ProfitRule.None) return head + "\n" + f.DisplayName + " does not pay out profit.";
+                if (h.Count < f.MinMembers) return head + "\n" + f.DisplayName + " needs at least " + f.MinMembers + " members before it can pay out.";
+                if (amount <= 0) return head;
+                var wages = c.Employees.Where(e => e.PaidSincePayout > 0).ToDictionary(e => e.Name, e => e.PaidSincePayout, StringComparer.OrdinalIgnoreCase);
+                var split = LegalFormRules.SplitProfit(ForPayout(c, f), amount, h, wages);
+                if (split.Payouts.Count == 0) return head + "\nNobody qualifies under this rule" + (ProfitOf(c, f) == ProfitRule.ByWagesPaid ? " (no member has received wages since the last payout)." : ".");
+                double total = split.Payouts.Where(s => s.Value > 0).Sum(s => s.Value);
+                return head + "\nA payout of " + Money(amount) + " " + c.Currency + " would give: " + string.Join(", ", split.Payouts.Where(s => s.Value > 0).OrderByDescending(s => s.Value).Select(s => s.Key + " " + Money(s.Value)))
+                    + ". Stays in the company as reserve: " + Money(amount - total) + "."
+                    + (amount > have + 0.005 ? "\n<b>The account holds less than this amount</b>: the payout would fail when the vote passes." : "");
+            }
+        }
+
         public static string Payout(User user, string company, double amount, string currencyName)
         {
             lock (CompaniesPlugin.Lock)

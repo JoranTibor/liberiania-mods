@@ -28,7 +28,24 @@ namespace LiberianiaCompanies
         }
 
         // ---------- small helpers ----------
+        /// <summary>0.9.0: every choice list is a window with a button per choice when WindowMenu is on; the pop-up with a drop-down list otherwise.</summary>
         static async Task<int> Pick(Player p, string text, List<string> options)
+        {
+            if (S.WindowMenu && p?.User != null)
+            {
+                var rows = new List<(string Text, string Button)>();
+                foreach (var line in (text ?? "").Split('\n')) if (!string.IsNullOrWhiteSpace(line)) rows.Add((line, null));
+                int offset = rows.Count;
+                foreach (var o in options) rows.Add((o, o == "Back" || o == "Close" || o.StartsWith("Decide later") ? "Back" : "Choose"));
+                int w = await PickWindow(p, p.User, "Companies", rows);
+                if (w == -1) return -1;
+                if (w >= offset) return w - offset;
+                if (w >= 0) return -1;
+            }
+            return await PickPopup(p, text, options);
+        }
+
+        static async Task<int> PickPopup(Player p, string text, List<string> options)
         {
             try { int i = await p.OptionBox(Localizer.DoStr(text), options); return i >= 0 && i < options.Count ? i : -1; }
             catch (Exception e) { CompaniesPlugin.Note("menu pop-up failed: " + e.Message); return -1; }
@@ -64,7 +81,7 @@ namespace LiberianiaCompanies
             if (i >= 0) return null;
             // pop-up fallback: only the rows with a button are choices
             var choices = rows.Where(r => r.Button != null).ToList();
-            int k = await Pick(p, string.IsNullOrWhiteSpace(header) ? "<b>" + title + "</b>" : header, choices.Select(r => r.Text).ToList());
+            int k = await PickPopup(p, string.IsNullOrWhiteSpace(header) ? "<b>" + title + "</b>" : header, choices.Select(r => r.Text).ToList());
             return k < 0 ? null : choices[k].Act;
         }
 
@@ -573,8 +590,18 @@ namespace LiberianiaCompanies
 
         static async Task ProfitWizard(Player p, User user, string company)
         {
-            int k = await Pick(p, "Profit of " + company + ". Each choice becomes a proposal.", new List<string> { "Pay out an amount to the members", "Change how profit is shared", "Change the share that stays behind as reserve", "Back" });
-            if (k == 0) { var a = await Number(p, "Amount to pay out:", "amount", 100, 1, 100000000, false); if (a != null) Say(p, Companies.Payout(user, company, a.Value, "")); }
+            int k = await Pick(p, "<b>Profit of " + company + "</b>\n" + Companies.PayoutPreview(user, company, 0) + "\nEach choice becomes a proposal the company votes on.", new List<string> { "Pay out an amount to the members", "Change how profit is shared", "Change the share that stays behind as reserve", "Back" });
+            if (k == 0)
+            {
+                // 0.9.0: show who would get what before the proposal is made
+                while (true)
+                {
+                    var a = await Number(p, "Amount to pay out:", "amount", 100, 1, 100000000, false); if (a == null) return;
+                    int c = await Pick(p, "<b>Payout of " + company + "</b>\n" + Companies.PayoutPreview(user, company, a.Value), new List<string> { "Propose this payout", "Choose another amount", "Back" });
+                    if (c == 0) { Say(p, Companies.Payout(user, company, a.Value, "")); return; }
+                    if (c != 1) return;
+                }
+            }
             else if (k == 1)
             {
                 int r = await Pick(p, "Share profit:", new List<string> { "By units held", "Equally per member", "By wages received since the last payout", "Back" });
