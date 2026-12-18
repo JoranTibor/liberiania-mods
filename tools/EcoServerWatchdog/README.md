@@ -1,4 +1,4 @@
-# Eco Server Watchdog 1.3.0 (Windows)
+# Eco Server Watchdog 1.3.1 (Windows)
 
 Keeps your dedicated Eco server online without you watching it:
 - starts the server after a **Windows reboot** (power cut, Windows Update),
@@ -50,7 +50,7 @@ Tested on Windows 11 with Eco 0.14.2.1 and 0.14.3.1 (dedicated server from Steam
 | --- | --- |
 | Stop for maintenance (stays off) | `/manage maintenance` in game, or `.\stop-server.ps1` |
 | Start again | `.\test-watchdog.ps1`, or create an empty `TEST-START.txt` here (starts within 5 minutes) |
-| Planned restart with warning | create `RESTART-REQUEST.txt` here with a short reason as text (players are warned on Discord, clean stop after 5-10 minutes, start) |
+| Planned restart with warning | create `RESTART-REQUEST.txt` here with a short reason as text (players are warned on Discord, clean stop after 5-10 minutes, start). Start the text with `MANUAL` if it should not count for the daily limit |
 | Update a DLL mod without an extra restart | put the new files in `mod-queue\` with the same folders as under `Mods\` (e.g. `mod-queue\GoodPrice\GoodPrice.dll`). Files to take away: one path per line in `mod-queue\REMOVE.txt`, relative to `Mods\` (e.g. `GoodPrice\GoodPrice.Images.Old.dll`). Everything is done at the next start; old versions go to `backup-mods-<date>\`. Only `.dll .cs .json .unity3d .pdb .txt .md`, never `Mods\__core__`. |
 | Give the server more priority / keep it in memory | set `$EcoPriority = 'AboveNormal'` and/or `$EcoMinWorkingSetMB = 4096` in the settings (once per server process; logged as `RESOURCES`). Helps when the server PC is also used for gaming and Windows trims the server's memory. |
 | Pause the watchdog | create `PAUSE.txt` here (delete it to resume) |
@@ -79,6 +79,7 @@ Tested on Windows 11 with Eco 0.14.2.1 and 0.14.3.1 (dedicated server from Steam
 - Everything is plain text: read the scripts before you run them.
 
 ## Changelog
+- 1.3.1 (18-12-2026): a `RESTART-REQUEST.txt` whose text starts with `MANUAL` (for example `MANUAL mod update`) is a restart you asked for by hand: it is not held back by `$MaxRestartsPerDay` and is not counted in `restarts.txt`. The warning and the clean stop stay the same.
 - 1.3.0 (17-12-2026): **mod queue** (`mod-queue\` + `REMOVE.txt`, applied at the next start, old versions in
   `backup-mods-<date>\`) and optional **process priority / minimum working set** (`$EcoPriority`, `$EcoMinWorkingSetMB`,
   off by default). Both run on Liberiania since 17-12 (GoodPrice 7.71 went in through the queue). Tested on Eco 0.14.3.1.

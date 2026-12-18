@@ -1,4 +1,4 @@
-﻿# Eco Server Watchdog 1.3.0 (Windows) - keeps a dedicated Eco server running.
+﻿# Eco Server Watchdog 1.3.1 (Windows) - keeps a dedicated Eco server running.
 # Made by JoranTibor for the Eco server Liberiania [Sv Liber]. Free to use and change (MIT).
 # Read README.md first. Windows Task Scheduler runs this script every 5 minutes (install-watchdog.ps1).
 #
@@ -307,8 +307,11 @@ try {
     $restartNow = $false
     if ((Test-Path $RestartFile) -and -not (Test-Path $RestartFail)) {
         $why = (Get-Content $RestartFile -Raw).Trim(); if (-not $why) { $why = 'maintenance' }
+        # 1.3.1: a request that starts with MANUAL is one the owner asked for by hand. It does not count for the day limit.
+        $manual = $why -match '^MANUAL\b'
+        if ($manual) { $why = ($why -replace '^MANUAL[\s:,-]*', '').Trim(); if (-not $why) { $why = 'maintenance' } }
         $today = @(); if (Test-Path $RestartLog) { $today = @(Get-Content $RestartLog | Where-Object { $_ -like ((Get-Date).ToString('yyyy-MM-dd') + '*') }) }
-        if ($today.Count -ge $MaxRestartsPerDay) {
+        if ($today.Count -ge $MaxRestartsPerDay -and -not $manual) {
             Write-State "RESTART-REQUEST ignored: already $MaxRestartsPerDay automatic restarts today ($why)."
         } elseif (-not $running) {
             Remove-Item $RestartFile -Force; $restartNow = $true
@@ -326,7 +329,8 @@ try {
                 Write-Log "RESTART: clean stop (pid $($running.Id); online players: $players; reason: $why)."
                 if (Stop-EcoGracefully $running) {
                     Remove-Item $RestartFile, $WarnedFile -Force -ErrorAction SilentlyContinue
-                    Add-Content $RestartLog ('{0:yyyy-MM-dd HH:mm:ss}  {1}' -f (Get-Date), $why)
+                    if ($manual) { Write-Log 'RESTART: manual request, not counted for the day limit.' }
+                    else { Add-Content $RestartLog ('{0:yyyy-MM-dd HH:mm:ss}  {1}' -f (Get-Date), $why) }
                     $restartNow = $true; $running = $null
                 } else {
                     Set-Content $RestartFail "Clean stop failed ($(Get-Date)). Reason of the request: $why. Stop the server yourself, then delete this file and RESTART-REQUEST.txt."
