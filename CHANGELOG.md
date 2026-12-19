@@ -2,6 +2,9 @@
 
 Newest first. The full history of each mod is in the README of its folder and on its mod.io page.
 
+## 2026-12-19
+- **Liberiania Companies 0.9.1-beta** – hotels and flats: residents get and lose the "<activity> Guests"/"Tenants" title the moment they move in or out (Eco's residency event; 15-minute sync as safety net); "let the company account receive the rent" now also moves the rent of people who already live there (Eco's recurring transfers are refreshed); the activity overview shows who is paying rent per deed and when rent was last paid; ready for the coming Hotel/Flat residency types (`ResidencyKind`, mismatch warning); clearer message when a company's currency no longer exists. Compiled against 0.14.3.2 (1136). Not yet on mod.io: 0.9.0's window is still to be seen in the client first.
+
 ## 2026-12-17
 - **Liberiania Module Power 1.0.0 (new):** an Advanced or Modern Upgrade makes the Blast Furnace, Cement Kiln and Bakery Oven run on electricity (500 W, no fuel, half the smog) with automatic fallback to fuel; Screening Machine + Advanced Upgrade runs on electricity (1000 W) with fallback to mechanical power.
 - **Liberiania Rankings 1.3.0-beta:** new setting `PlaytimeCorrections` for accounts with a broken Eco play time (the week/month base moves along); ranking signs marked for saving when their text changes. Compiled against 0.14.3.1 (1130) and 0.14.3.2 (1136).

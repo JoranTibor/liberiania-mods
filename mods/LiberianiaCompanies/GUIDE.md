@@ -1,8 +1,10 @@
-# Liberiania Companies 0.9.0 - guide for players and testers
+# Liberiania Companies 0.9.1 - guide for players and testers
 
 Companies are a choice, like everything in Eco. A company is a name, an ordinary Eco bank account and a list of people. Its **legal form** sets the rules: who can join, who decides, how profit is shared and who is liable.
 
 This is a **test version**. Wages came first; **profit sharing is the test step now** (section 3d). Trading units (shares) follows later.
+
+**New in 0.9.1:** residents of a hotel or flats get their title the moment they move in, the rent of people already living there follows the company account, and the activity overview shows who is paying rent.
 
 **New in 0.9.0:** `/companies` opens **one window**: your companies, founding, joining, voting and help each have a row with a button. A company opens in the same kind of window, grouped as Company, Work and wages, Land and activities, Money and Other, with the numbers that matter next to each row. Close the window with the X; nothing is lost.
 
@@ -91,7 +93,7 @@ Not sure what a menu option does? Your company > **What do these options mean?**
 - Stand on the deed of the hotel and choose **Add the deed I stand on**.
 - Rent and move-in fees are normal Eco settings on the deed (Residency). The mod does not change them.
 - **Let the company account receive the rent**: the rent of the deeds you own then goes to the company. It counts for wages and payouts like any other income.
-- Residents get the Eco title **"<activity> Guests"** (hotel) or **"<activity> Tenants"** (flats) within 5 minutes. Give that title access to the doors and beds of the hotel, and nothing else.
+- Residents get the Eco title **"<activity> Guests"** (hotel) or **"<activity> Tenants"** (flats) as soon as they move in (since 0.9.1). Give that title access to the doors and beds of the hotel, and nothing else.
 - A casino of Liberiania Casino that you open with the company account shows up here by itself.
 - Strange Loop Games is working on Hotel and Flat residency types. When they arrive, the overview shows the type per deed.
 

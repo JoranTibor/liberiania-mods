@@ -1,4 +1,4 @@
-# Liberiania Companies (light) 0.9.0 - test version
+# Liberiania Companies (light) 0.9.1 - test version
 
 Companies as a choice players make: a name, an ordinary Eco bank account and a list of members. The **legal form** sets the rules: who can join, who decides, how profit is shared and who is liable. Built for Eco 0.14.3.
 
@@ -37,7 +37,7 @@ No exchange, no public company, no bank, no law actions. Those exist as tested r
 - **Trust, not protection.** The board manages the company's bank account and can move the money. That is intended.
 
 ## Install
-Copy the folder to `Mods/UserCode/LiberianiaCompanies/` and restart the server. Start log: `[LiberianiaCompanies] 0.9.0 loaded: off, admins only, 0 companies, 6 legal forms.`
+Copy the folder to `Mods/UserCode/LiberianiaCompanies/` and restart the server. Start log: `[LiberianiaCompanies] 0.9.1 loaded: off, admins only, 0 companies, 6 legal forms.`
 
 ## Commands
 | Command | What |
@@ -110,6 +110,7 @@ Made for Liberiania [Sv Liber], a long-term never-wiped Eco server. Discord: htt
 Open source: https://github.com/JoranTibor/liberiania-mods/tree/main/mods/LiberianiaCompanies
 
 ## Changelog
+- 0.9.1-beta (hotels and flats, robustness): **residents get and lose the "<activity> Guests"/"Tenants" title the moment they move in or out** (the mod listens to Eco's residency event; the 15-minute sync stays as a safety net). **"Let the company account receive the rent" now also moves the rent of people who already live there** (Eco keeps one recurring transfer per resident; the mod asks Eco to refresh them). The activity overview shows **who is paying rent on each deed and when rent was last paid**, read from Eco's own transfers. Ready for the Hotel/Flat residency types Strange Loop Games is working on: one place in the code (`ResidencyKind`) reads the type, and the overview warns when a deed's type does not match the activity. Clearer message when a company's currency no longer exists (no transfer is attempted, like Eco's own laws).
 - 0.9.0-beta (player feedback, interface): `/companies` and the company menu open as **one Eco window** with a row and a button per part, grouped under headings (Company, Work and wages, Land and activities, Money, Other) and with live numbers (members, board, open proposals, employees, wage rules, deeds, activities, the membership fee). Proposals of a company can be voted on from its own window. Every choice list (members and board, activities, fees, wage steps) uses the same window. The answer to an action appears at the top of the next menu window (no second window that hides the menu), and Overview, Wages and the explanation open inside the window with a Back button. A sole proprietorship no longer shows "Members and board". **Profit:** the profit menu shows the money on the account and the sharing rule, and before you propose a payout it shows who would get what and what stays as reserve. The old pop-ups stay as fallback; admins switch with `/companyadmin menu window|popup` (setting `WindowMenu`).
 - 0.8.0-beta (player feedback): a partnership and a private company can take new members: the proposal names how many new units the member gets (suggestion: the average member) and shows the share that gives, the company votes, then the player accepts. A board seat now needs the player's own yes in the /companies menu. Long messages open in a window that stays. The menu explains its options ("What do these options mean?", members versus board, buy-in = one payment to join). The deed option says what it does (company land for wage rules and activities) and how to give board or staff access. Profit sharing shows as "not switched on yet" when the server has it off.
 - 0.7.0-beta: activities next to the legal form: hotel, flats, shop, other; casinos of Liberiania Casino are shown by themselves.

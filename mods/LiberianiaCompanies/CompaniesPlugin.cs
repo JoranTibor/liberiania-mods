@@ -222,7 +222,7 @@ namespace LiberianiaCompanies
             catch (Exception e) { Note("wage sample failed: " + e.Message); }
         }
 
-        public const string Version = "0.9.0";
+        public const string Version = "0.9.1";
         public static CompaniesPlugin Obj;
         public static CompaniesSettings Settings = new CompaniesSettings().Fill();
         public static CompaniesData Data = new CompaniesData();
@@ -252,6 +252,7 @@ namespace LiberianiaCompanies
                 Companies.RefreshEmployeeNames();
                 ActionUtil.AddListener(this);
                 UserManager.OnUserLoggedIn.Add(u => { try { Companies.PayOnLogin(u); } catch { } });
+                Companies.HookResidencyEvents();   // 0.9.1: resident titles follow move-ins and move-outs at once
                 var every = TimeSpan.FromSeconds(Math.Max(10, Settings.SampleSeconds));
                 this.sampler = new System.Threading.Timer(_ => this.Sample(), null, every, every);
                 this.status = (Settings.Enabled ? "on" : "off") + (Settings.AdminsOnly ? ", admins only" : "") + ", " + Data.Companies.Count + " companies";
@@ -330,7 +331,8 @@ namespace LiberianiaCompanies
 
         static string Pay(BankAccount from, BankAccount to, Currency cur, double amount, string why, User notify)
         {
-            if (from == null || to == null || cur == null) return "account or currency not found";
+            if (cur == null) return "the currency of this company no longer exists; set a new one before paying";   // like Eco's own laws: no transfer without a currency
+            if (from == null || to == null) return "account not found";
             if (amount <= 0) return null;
             double before; try { before = from.GetCurrencyHoldingVal(cur); } catch { before = double.NaN; }
             string error = null;

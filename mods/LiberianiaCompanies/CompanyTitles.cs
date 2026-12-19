@@ -17,10 +17,10 @@ namespace LiberianiaCompanies
     {
         static DateTime lastSync = DateTime.MinValue;
 
-        /// <summary>Called from the sampler: at most once every 5 minutes, and once right after the start.</summary>
+        /// <summary>Called from the sampler: at most once every 15 minutes (0.9.1; moving in and out is handled at once by the residency event), and once right after the start.</summary>
         public static void SyncSometimes()
         {
-            if (!CompaniesPlugin.Settings.UseEcoTitles || (DateTime.UtcNow - lastSync).TotalMinutes < 5) return;
+            if (!CompaniesPlugin.Settings.UseEcoTitles || (DateTime.UtcNow - lastSync).TotalMinutes < 15) return;
             lastSync = DateTime.UtcNow;
             SyncAll();
         }

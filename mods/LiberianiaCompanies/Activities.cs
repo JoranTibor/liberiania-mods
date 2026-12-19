@@ -6,7 +6,9 @@
 // title access to doors and beds), and on request of the board makes the company account receive the rent.
 // Casinos stay in the separate mod Liberiania Casino. A casino paid into or out of this company's account is shown here by itself
 // (found by reflection, so Companies also works without the casino mod).
-// Prepared for the Hotel/Flat residency types Strange Loop Games is working on (PR #16341): when a deed's residency gets a type,
+// 0.9.1: residency changes reach the resident titles at once (Residency.ResidencyStatusChangedEvent); the rent of running tenancies
+// follows the company account; each deed shows who pays rent now. Prepared for the Hotel/Flat residency types Strange Loop Games is
+// working on (PR #16341, not public yet): when a deed's residency gets a type,
 // the type is shown, read by reflection, so this compiles and runs on 0.14.3.1 without it.
 namespace LiberianiaCompanies
 {
@@ -18,6 +20,9 @@ namespace LiberianiaCompanies
     using System.Text;
     using Eco.Gameplay.Players;
     using Eco.Gameplay.Property;
+    using Eco.Gameplay.Economy.Jobs;
+    using Eco.Shared.Utils;
+    using Eco.Simulation.Time;
     using Eco.Shared.Math;
 
     public class Activity
@@ -51,6 +56,43 @@ namespace LiberianiaCompanies
 
         public static bool HasResidents(Activity a) => a != null && (a.Kind == "hotel" || a.Kind == "flats");
         public static string GuestsTitleName(Activity a) => a.Name + (a.Kind == "flats" ? " Tenants" : " Guests");
+
+        /// <summary>0.9.1: when someone moves in or out of a deed of a hotel or flats activity, the resident title follows at once
+        /// (before: within 5 minutes). Called once at start; the 15-minute sync stays as a safety net.</summary>
+        public static void HookResidencyEvents()
+        {
+            try { Residency.ResidencyStatusChangedEvent.Add(d => OnResidencyChanged(d)); }
+            catch (Exception e) { CompaniesPlugin.Note("residency event not available, titles sync every 15 minutes instead: " + e.Message); }
+        }
+
+        static void OnResidencyChanged(Deed d)
+        {
+            try
+            {
+                if (d == null || !S.ActivitiesEnabled || !S.UseEcoTitles) return;
+                Company hit;
+                lock (CompaniesPlugin.Lock)
+                    hit = D.Companies.FirstOrDefault(c => !c.Closed && c.Activities != null && c.Activities.Any(a => HasResidents(a) && a.Deeds.Contains(d.Id)));
+                if (hit == null) return;
+                if (CompanyTitles.Sync(hit)) CompaniesPlugin.SaveData();
+            }
+            catch (Exception e) { CompaniesPlugin.Note("residency sync failed: " + e.Message); }
+        }
+
+        /// <summary>0.9.1: what kind of stay a deed is for, as far as the game says. Today the game has one residency; when the
+        /// Hotel/Flat types arrive this reads them (see ResidencyType) and the rest of the mod only needs this one place changed.
+        /// Returns "temporary" (hotel), "permanent" (flats), the game's own word, or null when the game says nothing.</summary>
+        public static string ResidencyKind(Deed d)
+        {
+            var type = ResidencyType(d);
+            if (string.IsNullOrEmpty(type)) return null;
+            if (type.IndexOf("Hotel", StringComparison.OrdinalIgnoreCase) >= 0) return "temporary";
+            if (type.IndexOf("Flat", StringComparison.OrdinalIgnoreCase) >= 0 || type.IndexOf("Apartment", StringComparison.OrdinalIgnoreCase) >= 0) return "permanent";
+            return type.ToLowerInvariant();
+        }
+
+        /// <summary>The kind of stay an activity expects: hotel = temporary, flats = permanent.</summary>
+        public static string ExpectedKind(Activity a) => a.Kind == "hotel" ? "temporary" : a.Kind == "flats" ? "permanent" : null;
 
         public static Activity FindActivity(Company c, string name) =>
             c?.Activities?.FirstOrDefault(a => string.Equals(a.Name, (name ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
@@ -130,7 +172,7 @@ namespace LiberianiaCompanies
                 if (HasResidents(a))
                 {
                     bool rentable = false; try { rentable = d.IsRentable; } catch { }
-                    msg += rentable ? " Residents get the title " + GuestsTitleName(a) + " within 5 minutes; give that title access to doors and beds."
+                    msg += rentable ? " Residents get the title " + GuestsTitleName(a) + " as soon as they move in; give that title access to doors and beds."
                                     : " Set rent on the deed (open the deed, Residency) so people can move in.";
                 }
                 return msg;
@@ -153,7 +195,15 @@ namespace LiberianiaCompanies
                     if (r == null) { noRent++; continue; }
                     if (r.ReceivedRentAccount != null && r.ReceivedRentAccount.Id == account.Id) { already++; continue; }
                     if (!OwnsDeed(d, user)) { notOwner++; continue; }
-                    try { r.ReceivedRentAccount = account; changed++; LogLine(c, "rent of \"" + d.Name + "\" now goes to the company account (by " + user.Name + ")"); }
+                    try
+                    {
+                        r.ReceivedRentAccount = account; changed++;
+                        LogLine(c, "rent of \"" + d.Name + "\" now goes to the company account (by " + user.Name + ")");
+                        // 0.9.1: rent is a recurring transfer per resident (RentForProperty is an IRecurringTransferService). Tell Eco the
+                        // service changed, so the transfers of people who already live there also pay the company from now on.
+                        try { RecurringTransferManager.Obj.OnTransferPropertiesUpdated(r); }
+                        catch (Exception e) { CompaniesPlugin.Note("rent of deed " + id + ": could not refresh running transfers (" + e.Message + "); they follow at the next change of the rent settings"); }
+                    }
                     catch (Exception e) { CompaniesPlugin.Note("rent account of deed " + id + " failed: " + e.Message); }
                 }
                 CompaniesPlugin.SaveData();
@@ -177,6 +227,31 @@ namespace LiberianiaCompanies
             }
             catch { }
             return null;
+        }
+
+        /// <summary>0.9.1: who pays rent on this deed right now, from Eco's own recurring transfers (one per resident), and when
+        /// rent was last paid. Read only; empty when Eco does not expose it.</summary>
+        static string RentPayers(RentForProperty r)
+        {
+            try
+            {
+                var all = r.RecurringTransfers; if (all == null) return "";
+                var active = all.Where(t => t != null && t.Active && t.Customer != null).ToList();
+                if (active.Count == 0) return all.Count > 0 ? ", nobody is paying rent at the moment" : "";
+                var who = string.Join(", ", active.Select(t => t.Customer.Name).Distinct().Take(6));
+                double now = WorldTime.Seconds, last = active.Select(t => t.TimeLastPaid).DefaultIfEmpty(0).Max();
+                var when = last > 0 && last <= now ? " (last rent " + Ago(now - last) + ")" : "";
+                return ", paying rent: " + who + when;
+            }
+            catch { return ""; }
+        }
+
+        static string Ago(double seconds)
+        {
+            if (seconds < 90) return "just now";
+            if (seconds < 5400) return (int)Math.Round(seconds / 60) + " min ago";
+            if (seconds < 172800) return (int)Math.Round(seconds / 3600) + " h ago";
+            return (int)Math.Round(seconds / 86400) + " days ago";
         }
 
         /// <summary>The residents of all deeds of an activity.</summary>
@@ -208,7 +283,13 @@ namespace LiberianiaCompanies
                     {
                         int residents = 0; try { residents = d.Residency?.Residents?.Count() ?? 0; } catch { }
                         line += ": " + residents + " resident(s)";
-                        var type = ResidencyType(d); if (!string.IsNullOrEmpty(type)) line += ", type " + type;
+                        var type = ResidencyType(d);
+                        if (!string.IsNullOrEmpty(type))
+                        {
+                            line += ", type " + type;
+                            var kind = ResidencyKind(d); var want = ExpectedKind(a);
+                            if (kind != null && want != null && kind != want) line += " (note: the game has this deed as " + kind + " housing, this activity is for " + want + " stays)";
+                        }
                         try
                         {
                             var r = d.Rent;
@@ -218,6 +299,7 @@ namespace LiberianiaCompanies
                                 if (!string.IsNullOrWhiteSpace(r.MoveInCompactDescription)) line += ", move-in " + r.MoveInCompactDescription;
                                 var to = r.ReceivedRentAccount;
                                 line += to == null ? ", rent goes to: nobody set" : account != null && to.Id == account.Id ? ", rent goes to the company ✓" : ", rent goes to \"" + to.Name + "\" (not the company)";
+                                line += RentPayers(r);
                             }
                             else line += ", not rented out";
                         }
