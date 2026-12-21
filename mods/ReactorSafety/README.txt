@@ -37,7 +37,7 @@ INSTALL
 Remove the folder to go back to the Nuclear Mod's own behaviour; the world loads normally.
 
 EASYSERVER (optional)
-With EasyServer (https://mod.io/g/eco/m/easyserver-for-evo-v14) the settings show up in Mods & Plugins > Plugins: switch the integration on and pick a page.
+With EasyServer by Orflash-EcoSim (on mod.io) the settings show up in Mods & Plugins > Plugins: switch the integration on and pick a page.
 Saving a setting there writes Configs/ReactorSafety.eco and applies it to every reactor at once.
 
 GOOD TO KNOW (Nuclear Mod 14.31a)

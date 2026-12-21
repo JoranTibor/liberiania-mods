@@ -1,5 +1,5 @@
 // EasyServer bridge for Reactor Safety (optional). Shows the reactors and the Reactor Safety settings in the EasyServer
-// admin panel by Orflash-EcoSim (https://mod.io/g/eco/m/easyserver-for-evo-v14). Without EasyServer this file does nothing.
+// admin panel by Orflash-EcoSim (mod.io). Without EasyServer this file does nothing.
 // Made after EasyServer's plugin guide (3.5). Open source (MIT), part of https://github.com/JoranTibor/liberiania-mods
 namespace ReactorSafety
 {
