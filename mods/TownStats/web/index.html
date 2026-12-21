@@ -32,6 +32,9 @@
   ul.changes { margin:4px 0 0; padding-left:18px; font-size:14px; }
   .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:18px; } @media (max-width:800px) { .grid2 { grid-template-columns:1fr; } }
   .note { color:var(--soft); font-size:13px; margin-top:8px; }
+  .balance { margin-top:14px; } .balance .barcell { width:40%; min-width:120px; } .balance .track { position:relative; height:12px; background:var(--line); border-radius:3px; }
+  .balance .fill { position:absolute; left:0; top:0; bottom:0; opacity:.3; border-radius:3px; } .balance .cnt { position:absolute; left:0; top:0; bottom:0; border-radius:3px; }
+  .balance .mark { position:absolute; top:-3px; bottom:-3px; width:2px; background:var(--ink, #222); } .balance .weak { color:#c2410c; font-weight:600; }
   input[type=range] { width:100%; accent-color:var(--accent); }
   table { border-collapse:collapse; width:100%; font-size:14px; } th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); } th { color:var(--soft); font-weight:500; }
   tr.pick { cursor:pointer; } tr.pick:hover td { background:rgba(127,127,127,.08); }
@@ -154,6 +157,33 @@
     if (i7 >= 0 && h[key][i7] != null) t.appendChild(delta(now, h[key][i7], dec, 'in 7 days'));
     else { var f = 0; while (f < n && h[key][f] == null) f++; if (f < n) t.appendChild(delta(now, h[key][f], dec, 'since ' + when(time(h.t[f])))); }
     return t;
+  }
+  // The three sources of town culture: earned (raw) and counted after Eco's balance rule (Eco 0.14.3).
+  function balanceBlock(h, n) {
+    if (!h.rawPlayers || h.rawPlayers[n] == null || h.rawBuildings[n] == null || h.rawActivity[n] == null) return null;
+    var rows = [['Citizens', h.rawPlayers[n], h.players[n], '#3b82c4'], ['Buildings and art', h.rawBuildings[n], h.buildings[n], '#8e5bbf'], ['Activity', h.rawActivity[n], h.activity[n], '#2e9e73']];
+    var weakest = rows.slice().sort(function (a, b) { return a[1] - b[1]; })[0][0], level = h.level[n], max = Math.max.apply(null, rows.map(function (r) { return r[1]; })) || 1;
+    var i24 = indexAt(h, time(h.t[n]) - 864e5), raws = [h.rawPlayers, h.rawBuildings, h.rawActivity];
+    var box = el('div', 'balance'); box.appendChild(el('h3', null, 'Where the culture comes from'));
+    var tab = el('table'), head = el('tr');
+    ['Source', 'Earned', '', 'Counted', 'Earned, change in 24 hours'].forEach(function (x) { head.appendChild(el('th', null, x)); }); tab.appendChild(head);
+    rows.forEach(function (r, i) {
+      var tr = el('tr'), name = el('td', null, r[0]);
+      if (r[0] === weakest) { name.appendChild(el('small', 'weak', ' weakest')); }
+      tr.appendChild(name); tr.appendChild(el('td', null, fmt(r[1], 1)));
+      var bar = el('td', 'barcell'), track = el('div', 'track'), fill = el('div', 'fill'), cnt = el('div', 'cnt');
+      fill.style.width = (100 * r[1] / max) + '%'; fill.style.background = r[3]; cnt.style.width = (100 * Math.min(r[2], r[1]) / max) + '%'; cnt.style.background = r[3];
+      track.appendChild(fill); track.appendChild(cnt);
+      if (level != null) { var mark = el('div', 'mark'); mark.style.left = (100 * Math.min(level, max) / max) + '%'; track.appendChild(mark); }
+      bar.appendChild(track); tr.appendChild(bar);
+      tr.appendChild(el('td', null, fmt(r[2], 1)));
+      var d = el('td'); if (i24 >= 0 && raws[i][i24] != null) d.appendChild(delta(r[1], raws[i][i24], 1, '')); else d.textContent = 'not measured yet'; tr.appendChild(d);
+      tab.appendChild(tr);
+    });
+    box.appendChild(tab);
+    box.appendChild(el('div', 'note', 'Eco counts a source in full up to ' + (level == null ? '?' : fmt(level, 1)) + ' (the line: the average of the two weakest sources). Above the line only the square root counts. Dark part of a bar: what counts. Light part: earned, but not counted. '
+      + 'So points for the two weakest sources count most. Weakest now: ' + weakest + '.'));
+    return box;
   }
   function changes(h, max) {
     var out = [];
@@ -413,6 +443,7 @@
       [tile(h, 'culture', 'Culture', '', 1, seen), tile(h, 'budget', 'Border (influence)', 'plots', 0, seen), tile(h, 'claimed', 'Claimed land', 'plots', 0, seen),
        tile(h, 'citizens', 'Citizens', '', 0, seen), tile(h, 'treasury', 'Treasury', cur, 0, seen), tile(h, 'deeds', 'Deeds', '', 0, seen)].forEach(function (t) { if (t) tiles.appendChild(t); });
       card.appendChild(tiles);
+      var bal = balanceBlock(h, n); if (bal) card.appendChild(bal);
       var mem = { t: h.t[n] }; ['culture', 'budget', 'claimed', 'citizens', 'treasury', 'deeds', 'radius'].forEach(function (k) { if (h[k]) mem[k] = h[k][n]; });
       store.set(seenKey, mem);
       var ch = changes(h, 8); card.appendChild(el('h3', null, 'Latest changes'));

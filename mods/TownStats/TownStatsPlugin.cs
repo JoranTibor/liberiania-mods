@@ -42,7 +42,7 @@ namespace TownStats
 
     public class TownStatsPlugin : IModKitPlugin, IInitializablePlugin, IWebPlugin
     {
-        public const string Version = "1.1.0-beta";
+        public const string Version = "1.2.0-beta";
         public static TownStatsSettings Settings = new TownStatsSettings();
         static PluginConfig<TownStatsSettings> config;
         static Timer timer;
@@ -81,7 +81,11 @@ namespace TownStats
     public class Row
     {
         public DateTime Time; public int Id; public string Name = "", Type = "";
-        public int Citizens, Active; public double Culture, Players, Buildings, Activity, Radius, Budget, Covered, Claimed, CenterX, CenterZ, Treasury = double.NaN, Deeds = double.NaN;
+        public int Citizens, Active; public double Culture, Players, Buildings, Activity, Radius, Budget, Covered, Claimed, CenterX, CenterZ, Treasury = double.NaN, Deeds = double.NaN,
+            RawPlayers = double.NaN, RawBuildings = double.NaN, RawActivity = double.NaN;   // sources before Eco's balance rule (from 1.2.0)
+        /// <summary>The level every source counts in full up to: the average of the two weakest raw sources (Eco 0.14.3).</summary>
+        public double BalanceLevel => (RawPlayers + RawBuildings + RawActivity - Math.Max(RawPlayers, Math.Max(RawBuildings, RawActivity))) / 2;
+        public bool HasRaw => !double.IsNaN(RawPlayers) && !double.IsNaN(RawBuildings) && !double.IsNaN(RawActivity);
     }
 
     public static class Store
@@ -94,7 +98,7 @@ namespace TownStats
         static readonly string SeenFile = Path.Combine(DataDir, "seen.csv");
         static readonly string WebDir = Path.Combine("WebClient", "WebBin", TownStatsPlugin.WebFolder);
         static readonly string WebSource = Path.Combine("Mods", "UserCode", "TownStats", "web");
-        const string Header = "time;id;name;type;citizens;active;culture;players;buildings;activity;radius;budget;covered;claimed;cx;cz;treasury;deeds";
+        const string Header = "time;id;name;type;citizens;active;culture;players;buildings;activity;radius;budget;covered;claimed;cx;cz;treasury;deeds;rawPlayers;rawBuildings;rawActivity";
         static string N(double v, string f = "0.##") => double.IsNaN(v) || double.IsInfinity(v) ? "null" : v.ToString(f, Inv);
         static string Csv(double v, string f = "0.##") => double.IsNaN(v) || double.IsInfinity(v) ? "" : v.ToString(f, Inv);
         static double D(string v) => double.TryParse(v, NumberStyles.Float, Inv, out var d) ? d : 0;
@@ -172,7 +176,7 @@ namespace TownStats
                     try { deeds = cd.Deeds?.Count ?? double.NaN; } catch { }
                     rows.Append(string.Join(";", now, s.Id, Esc(s.Name), s.SettlementType, s.Citizenship.CitizenCount, s.Citizenship.ActiveCitizenCount, Csv(cd.CultureTotal),
                         Csv(cnt.Players), Csv(cnt.Buildings), Csv(cnt.Activity), Csv(s.InfluenceRadius, "0.#"), st.Budget, st.Covered, cd.ClaimedPlots?.Count ?? 0, Csv(c.X, "0"), Csv(c.Z, "0"),
-                        Csv(treasury, "0.##"), Csv(deeds, "0"))).Append('\n');
+                        Csv(treasury, "0.##"), Csv(deeds, "0"), Csv(raw.Players), Csv(raw.Buildings), Csv(raw.Activity))).Append('\n');
                     // border: write only what changed since the last measurement (the first time: everything)
                     var set = new HashSet<long>((cd.InfluencedPlots ?? new HashSet<Eco.Shared.Voxel.PlotPos>()).Select(p => Key(p.X, p.Y)));
                     lastBorders.TryGetValue(s.Id, out var before);
@@ -220,7 +224,9 @@ namespace TownStats
                 if (!DateTime.TryParseExact(p[0], "yyyy-MM-dd HH:mm", Inv, DateTimeStyles.None, out var t) || t < cutoff) continue;
                 list.Add(new Row { Time = t, Id = (int)D(p[1]), Name = p[2], Type = p[3], Citizens = (int)D(p[4]), Active = (int)D(p[5]), Culture = D(p[6]), Players = D(p[7]), Buildings = D(p[8]),
                                    Activity = D(p[9]), Radius = D(p[10]), Budget = D(p[11]), Covered = D(p[12]), Claimed = D(p[13]), CenterX = p.Length > 14 ? D(p[14]) : 0, CenterZ = p.Length > 15 ? D(p[15]) : 0,
-                                   Treasury = p.Length > 16 && p[16] != "" ? D(p[16]) : double.NaN, Deeds = p.Length > 17 && p[17] != "" ? D(p[17]) : double.NaN });
+                                   Treasury = p.Length > 16 && p[16] != "" ? D(p[16]) : double.NaN, Deeds = p.Length > 17 && p[17] != "" ? D(p[17]) : double.NaN,
+                                   RawPlayers = p.Length > 18 && p[18] != "" ? D(p[18]) : double.NaN, RawBuildings = p.Length > 19 && p[19] != "" ? D(p[19]) : double.NaN,
+                                   RawActivity = p.Length > 20 && p[20] != "" ? D(p[20]) : double.NaN });
             }
             return list;
         }
@@ -380,7 +386,9 @@ namespace TownStats
                 Series("culture", r => N(r.Culture)); Series("players", r => N(r.Players)); Series("buildings", r => N(r.Buildings)); Series("activity", r => N(r.Activity));
                 Series("budget", r => N(r.Budget, "0")); Series("radius", r => N(r.Radius, "0.#")); Series("claimed", r => N(r.Claimed, "0"));
                 Series("citizens", r => r.Citizens.ToString(Inv)); Series("active", r => r.Active.ToString(Inv));
-                Series("treasury", r => N(r.Treasury, "0.##")); Series("deeds", r => N(r.Deeds, "0"), true);
+                Series("treasury", r => N(r.Treasury, "0.##")); Series("deeds", r => N(r.Deeds, "0"));
+                Series("rawPlayers", r => N(r.RawPlayers)); Series("rawBuildings", r => N(r.RawBuildings)); Series("rawActivity", r => N(r.RawActivity));
+                Series("level", r => N(r.HasRaw ? r.BalanceLevel : double.NaN), true);
                 sb.Append('}');
                 string daily = "null";
                 if (s != null) { try { daily = Daily(s, joins, leaves, taxes, built, placed); } catch (Exception e) { Log.WriteLine(Localizer.DoStr("[TownStats] daily statistics for " + s.Name + " skipped: " + e.Message)); } }
@@ -432,6 +440,14 @@ namespace TownStats
                         sb.AppendLine("  " + label + ": <b>" + N(get(now), f) + "</b>" + unit + (parts.Count > 0 ? "   " + string.Join(" · ", parts) : ""));
                     }
                     Line("Culture", r => r.Culture, "", "0.#");
+                    if (now.HasRaw)
+                    {
+                        // The three sources of town culture: what was earned (raw) and what Eco counts after its balance rule.
+                        var src = new[] { ("Citizens", now.RawPlayers, now.Players), ("Buildings and art", now.RawBuildings, now.Buildings), ("Activity", now.RawActivity, now.Activity) };
+                        var weakest = src.OrderBy(x => x.Item2).First().Item1;
+                        sb.AppendLine("    Sources (earned → counted): " + string.Join(" · ", src.Select(x => (x.Item1 == weakest ? "<color=orange>" + x.Item1 + "</color>" : x.Item1) + " " + N(x.Item2, "0.#") + " → <b>" + N(x.Item3, "0.#") + "</b>")));
+                        sb.AppendLine("    A source counts in full up to <b>" + N(now.BalanceLevel, "0.#") + "</b> (the average of the two weakest), above that only its square root. Weakest now: <color=orange>" + weakest + "</color>.");
+                    }
                     Line("Border (influence)", r => r.Budget, " plots", "0");
                     Line("Claimed land", r => r.Claimed, " plots", "0");
                     sb.AppendLine();

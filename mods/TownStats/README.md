@@ -1,4 +1,4 @@
-# Town Stats 1.1.0-beta (Eco 0.14.3)
+# Town Stats 1.2.0-beta (Eco 0.14.3)
 
 History of every settlement on your Eco server, with its own page in the server's web menu (like GoodPrice does).
 Pick a town from the list and see how its culture, citizens, buildings, budget and claimed land change over time.
@@ -41,6 +41,9 @@ Made for Liberiania [Sv Liber], a long-term never-wiped Eco server. Discord: htt
 Open source: https://github.com/JoranTibor/liberiania-mods/tree/main/mods/TownStats
 
 Changelog
+- 1.2.0-beta (21 Dec 2026):
+  - Culture balance: per settlement the three sources of culture (citizens, buildings and art, activity) as earned and as counted by Eco's balance rule, the level sources count in full up to, and the weakest source. In `/townstats` and on the town's web page (table with bars and the change in 24 hours).
+  - History has three new columns (rawPlayers, rawBuildings, rawActivity); older rows stay valid.
 - 1.1.0-beta:
   - New measurements: treasury and deeds (hourly).
   - New from Eco's statistics, per day since the start of the world: citizens (joining, leaving, total), tax income, blocks built and objects placed inside the border.
