@@ -33,13 +33,14 @@ A **living, never ending Eco world** (NL/ENG). Never wiped, no meteor, **your bu
 | [Draft Title Cleanup](mods/DraftTitleCleanup/) | 1.0.0 | [mod.io](https://mod.io/g/eco/m/draft-title-cleanup) | – |
 | [Fair Room Value](mods/FairRoomValue/) | 1.0.1 | [mod.io](https://mod.io/g/eco/m/fair-room-value) | – |
 | [Inventory Lock Guard](mods/InventoryLockGuard/) | 1.0.0 | [mod.io](https://mod.io/g/eco/m/inventory-lock-guard) | admin tool for Eco bug #16378 (crafting stops server-wide) |
+| [Shop As Customer](mods/ShopAsCustomer/) | 1.0.0 | [mod.io](https://mod.io/g/eco/m/shop-as-customer) | buy from and sell to a store you manage yourself (/customer) |
 | [Liberiania Casino (beta)](mods/LiberianiaCasino/) | 0.4.0-beta | [mod.io](https://mod.io/g/eco/m/liberiania-casino) | open test; optional: Liberiania Companies |
 | [Liberiania Companies (beta)](mods/LiberianiaCompanies/) | 0.9.1-beta | [mod.io](https://mod.io/g/eco/m/liberiania-companies) | open test |
 | [Liberiania Module Power](mods/LiberianiaModulePower/) | 1.0.0 | [mod.io](https://mod.io/g/eco/m/liberiania-module-power) | not together with another mod that uses `ModsPostInitialize` on these four tables |
 | [Liberiania Rankings (beta)](mods/LiberianiaRankings/) | 1.3.0-beta | [mod.io](https://mod.io/g/eco/m/liberiania-rankings) | – |
 | [Market Stall Storage & Rules](mods/MarketStallAddon/) | 1.0.2 | [mod.io](https://mod.io/g/eco/m/market-stall-storage-rules-marketmod-add-on) | add-on: needs MarketMod by bushusuper; not together with Market Stalls Full |
 | [Market Stalls Full](mods/MarketStallsFull/) | 1.0.1 | [mod.io](https://mod.io/g/eco/m/market-stalls-full-marketmod-add-on) | add-on: needs MarketMod by bushusuper; not together with Storage & Rules |
-| [Reactor Safety](mods/ReactorSafety/) | 1.0.0 | [mod.io](https://mod.io/g/eco/m/reactor-safety-nuclear-mod-add-on) | add-on: needs Nuclear Mod 14.31a by Orflash-EcoSim; optional: DiscordLink |
+| [Reactor Safety](mods/ReactorSafety/) | 1.1.0 | [mod.io](https://mod.io/g/eco/m/reactor-safety-nuclear-mod-add-on) | add-on: needs Nuclear Mod 14.31a by Orflash-EcoSim; optional: DiscordLink, EasyServer |
 | [Repair Info](mods/RepairInfo/) | 1.1.0 | [mod.io](https://mod.io/g/eco/m/repair-info) | – |
 | [Spoiled Food Is Garbage](mods/SpoiledFoodGarbage/) | 1.0.0 | [mod.io](https://mod.io/g/eco/m/spoiled-food-is-garbage) | – |
 | [StorageMore Waste Fix](mods/StorageMoreWasteFix/) | 1.0.0 | [mod.io](https://mod.io/g/eco/m/storagemore-waste-fix-storagemore-add-on) | add-on: needs StorageMore by Plex_ |

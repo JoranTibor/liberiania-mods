@@ -3,6 +3,8 @@
 Newest first. The full history of each mod is in the README of its folder and on its mod.io page.
 
 ## 2026-12-21
+- **Shop As Customer 1.0.0** – new: `/customer` lets owners, board members and other managers of a store buy from and sell to it as a normal customer, through Eco's own trade code (prices, stock, limits, taxes, journal). Idea from #suggestions on the Liberiania Discord.
+- **Reactor Safety 1.1.0** – optional EasyServer panel (`EasyServerBridge.cs`, Verified): reactors, all settings and a Discord test button. Without EasyServer it does nothing.
 - **Inventory Lock Guard 1.0.0** – new: notices a player inventory that stays locked (Eco bug #16378, crafting stops server-wide), reports it in the log and to admins, optional restart request file.
 - **Reactor Safety 1.0.0** – source added to this repository (on mod.io since 18 Dec 2026): add-on for the Nuclear Mod by Orflash-EcoSim; configurable time until a reactor without cooling water explodes, explosion size, warnings in game and on Discord.
 - README: built for Eco 0.14.3.2 (release-1136); Eco Server Watchdog 1.3.1 in the table.
