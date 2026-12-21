@@ -2,6 +2,9 @@
 
 Newest first. The full history of each mod is in the README of its folder and on its mod.io page.
 
+## 2026-12-21
+- **Artist Bonus 2.0.0** – back for Eco 0.14.3, without replacing game files: a picture on another player's property gives a little game reputation to the artist (+1 per property, max 5), to the picture (+1) and to the deed (+1 per other artist, max 5). Follows the world hourly; `/artistbonus`; nothing new in the world save. Tested on a 0.14.3.2 test server, not yet in the client.
+
 ## 2026-12-19
 - **Liberiania Companies 0.9.1-beta** – hotels and flats: residents get and lose the "<activity> Guests"/"Tenants" title the moment they move in or out (Eco's residency event; 15-minute sync as safety net); "let the company account receive the rent" now also moves the rent of people who already live there (Eco's recurring transfers are refreshed); the activity overview shows who is paying rent per deed and when rent was last paid; ready for the coming Hotel/Flat residency types (`ResidencyKind`, mismatch warning); clearer message when a company's currency no longer exists. Compiled against 0.14.3.2 (1136). Not yet on mod.io: 0.9.0's window is still to be seen in the client first.
 
