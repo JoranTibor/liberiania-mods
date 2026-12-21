@@ -3,6 +3,8 @@
 Newest first. The full history of each mod is in the README of its folder and on its mod.io page.
 
 ## 2026-12-21
+- **Shop As Customer 1.0.1** – optional EasyServer panel through the new generic bridge.
+- **tools/easyserver** – EasyServer auto-bridge: one generic `EasyServerBridge.cs` that reads a mod's `IConfigurablePlugin` config and shows every setting in EasyServer (bool, numbers, enum, text), with save and apply. Tested end to end with EasyServer 3.5.
 - **Shop As Customer 1.0.0** – new: `/customer` lets owners, board members and other managers of a store buy from and sell to it as a normal customer, through Eco's own trade code (prices, stock, limits, taxes, journal). Idea from #suggestions on the Liberiania Discord.
 - **Reactor Safety 1.1.0** – optional EasyServer panel (`EasyServerBridge.cs`, Verified): reactors, all settings and a Discord test button. Without EasyServer it does nothing.
 - **Inventory Lock Guard 1.0.0** – new: notices a player inventory that stays locked (Eco bug #16378, crafting stops server-wide), reports it in the log and to admins, optional restart request file.

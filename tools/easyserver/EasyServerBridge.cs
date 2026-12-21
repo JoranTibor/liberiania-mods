@@ -1,0 +1,153 @@
+// EasyServer auto-bridge (optional): shows this mod's settings in the EasyServer admin panel by Orflash-EcoSim.
+// Generic: it reads the mod's normal Eco plugin config (IConfigurablePlugin) by itself, so the settings appear without
+// writing them out one by one. Without EasyServer this file does nothing.
+// To reuse it in your own mod: copy this file, change the namespace and the lines marked CHANGE. Nothing else.
+// Made by JoranTibor for Liberiania [Sv Liber], after EasyServer's plugin guide (3.5). MIT licence, free to copy.
+namespace MyMod                                                             // CHANGE: your mod's namespace
+{
+    using System;
+    using System.Collections;
+    using System.Collections.Generic;
+    using System.Globalization;
+    using System.Linq;
+    using System.Reflection;
+    using Eco.Core.Plugins.Interfaces;
+
+    public static class EasyServerBridge
+    {
+        // ── CHANGE: who you are ───────────────────────────────────────────────────────────────────────────────
+        const string Id = "MyMod";                                 // never change it afterwards
+        const string Name = "My Mod";
+        const string Version = "1.0.0";
+        const string Author = "YourName";
+        const string Description = "What my mod does, in one sentence.";
+        const string Icon = "🧪";
+        const string Page = "server";                                       // events, trades, craft, players, objects, property, laws, server, messages, mods, admin
+        const string ValidationCode = "";                                   // code from the EasyServer author (optional)
+        static IConfigurablePlugin Plugin => MyModPlugin.Instance;          // your plugin instance (a static Instance set in its constructor)
+        // Optional: extra rows on the card, as (label, value, "user" or "admin").
+        static IEnumerable<(string Label, object Value, string Access)> ExtraInfo() => Array.Empty<(string, object, string)>();
+        // ── Nothing to change below ───────────────────────────────────────────────────────────────────────────
+
+        public static IDictionary<string, object> EasyServerManifest() => new Dictionary<string, object>
+        {
+            ["id"] = Id, ["name"] = Name, ["version"] = Version, ["author"] = Author,
+            ["description"] = Description, ["icon"] = Icon, ["defaultPage"] = Page, ["validationCode"] = ValidationCode,
+        };
+
+        public static IEnumerable<IDictionary<string, object>> EasyServerInfo()
+        {
+            var rows = new List<IDictionary<string, object>>();
+            var p = Plugin;
+            if (p != null) rows.Add(Row("Status", Safe(() => p.GetStatus()), "admin"));
+            foreach (var (label, value, access) in ExtraInfo()) rows.Add(Row(label, value, access));
+            return rows;
+        }
+
+        public static IEnumerable<IDictionary<string, object>> EasyServerSettings()
+        {
+            var obj = Config();
+            if (obj == null) return Array.Empty<IDictionary<string, object>>();
+            var list = new List<IDictionary<string, object>>();
+            foreach (var prop in Props(obj))
+            {
+                var t = Nullable.GetUnderlyingType(prop.PropertyType) ?? prop.PropertyType;
+                var v = prop.GetValue(obj);
+                var row = new Dictionary<string, object> { ["key"] = prop.Name, ["label"] = Label(prop.Name) };
+                var hint = Hint(prop);
+                if (hint != null) row["hint"] = hint;
+                if (t == typeof(bool)) { row["type"] = "bool"; row["value"] = v is bool b && b; }
+                else if (t.IsEnum) { row["type"] = "select"; row["options"] = Enum.GetNames(t); row["value"] = v?.ToString() ?? ""; }
+                else if (IsInt(t)) { row["type"] = "number"; row["value"] = Convert.ToInt64(v ?? 0, CultureInfo.InvariantCulture); row["step"] = 1; }
+                else if (IsReal(t)) { row["type"] = "number"; row["value"] = Convert.ToDouble(v ?? 0, CultureInfo.InvariantCulture); row["step"] = "any"; }
+                else { row["type"] = "text"; row["value"] = v?.ToString() ?? ""; }
+                list.Add(row);
+            }
+            return list;
+        }
+
+        public static string EasyServerSetSetting(string key, string value)
+        {
+            var obj = Config() ?? throw new InvalidOperationException("The mod is not loaded.");
+            var prop = Props(obj).FirstOrDefault(x => x.Name == key) ?? throw new ArgumentException("Unknown setting.");
+            var t = Nullable.GetUnderlyingType(prop.PropertyType) ?? prop.PropertyType;
+            var text = (value ?? "").Trim();
+            object parsed;
+            if (t == typeof(bool))
+            {
+                if (!bool.TryParse(text, out var b)) throw new ArgumentException("Please choose true or false.");
+                parsed = b;
+            }
+            else if (t.IsEnum)
+            {
+                if (!Enum.GetNames(t).Contains(text)) throw new ArgumentException("Please choose one of: " + string.Join(", ", Enum.GetNames(t)) + ".");
+                parsed = Enum.Parse(t, text);
+            }
+            else if (IsInt(t) || IsReal(t))
+            {
+                if (!double.TryParse(text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) || double.IsNaN(d) || double.IsInfinity(d))
+                    throw new ArgumentException("Please enter a number.");
+                if (IsInt(t) && d != Math.Floor(d)) throw new ArgumentException("Please enter a whole number.");
+                try { parsed = Convert.ChangeType(d, t, CultureInfo.InvariantCulture); }
+                catch { throw new ArgumentException("That number is too big or too small."); }
+            }
+            else parsed = text;
+
+            prop.SetValue(obj, parsed);
+            var p = Plugin;
+            try { p.SaveData(obj, key); } catch { }                 // writes the mod's .eco config file
+            try { p.OnEditObjectChanged(obj, key); } catch { }      // lets the mod apply the change, like Eco's own admin screen
+            return Label(key) + " saved: " + Show(parsed) + ".";
+        }
+
+        // ─── Helpers ───
+        static object Config() { try { return Plugin?.GetEditObject(); } catch { return null; } }
+
+        static IEnumerable<PropertyInfo> Props(object obj) => obj.GetType()
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(p => p.CanRead && p.CanWrite && p.GetIndexParameters().Length == 0 && Supported(p.PropertyType)
+                     && !p.GetCustomAttributes(true).Any(a => a.GetType().Name is "BrowsableAttribute" && Equals(a.GetType().GetProperty("Browsable")?.GetValue(a), false)));
+
+        static bool Supported(Type t)
+        {
+            t = Nullable.GetUnderlyingType(t) ?? t;
+            return t == typeof(bool) || t == typeof(string) || t.IsEnum || IsInt(t) || IsReal(t);
+        }
+
+        static bool IsInt(Type t) => t == typeof(int) || t == typeof(long) || t == typeof(short) || t == typeof(byte) || t == typeof(uint) || t == typeof(ushort) || t == typeof(ulong) || t == typeof(sbyte);
+        static bool IsReal(Type t) => t == typeof(float) || t == typeof(double) || t == typeof(decimal);
+
+        static string Label(string name)
+        {
+            var words = new List<string>(); var cur = new System.Text.StringBuilder();
+            for (int i = 0; i < name.Length; i++)
+            {
+                bool split = i > 0 && char.IsUpper(name[i]) && (char.IsLower(name[i - 1]) || char.IsDigit(name[i - 1]) || (i + 1 < name.Length && char.IsLower(name[i + 1])));
+                if (split || name[i] == '_') { if (cur.Length > 0) words.Add(cur.ToString()); cur.Clear(); if (name[i] == '_') continue; }
+                cur.Append(name[i]);
+            }
+            if (cur.Length > 0) words.Add(cur.ToString());
+            return string.Join(" ", words.Select((w, i) => i == 0 || w.All(char.IsUpper) ? w : w.ToLowerInvariant()));
+        }
+
+        static string Hint(PropertyInfo p)
+        {
+            foreach (var a in p.GetCustomAttributes(true))
+            {
+                var n = a.GetType().Name;
+                if (n is "LocDescriptionAttribute" or "DescriptionAttribute")
+                {
+                    var v = a.GetType().GetProperty("Description")?.GetValue(a) ?? a.GetType().GetField("Description")?.GetValue(a);
+                    var s = v?.ToString();
+                    if (!string.IsNullOrWhiteSpace(s)) return s;
+                }
+            }
+            return null;
+        }
+
+        static string Show(object v) => v is IFormattable f ? f.ToString(null, CultureInfo.InvariantCulture) : v?.ToString() ?? "";
+        static string Safe(Func<string> f) { try { return f() ?? ""; } catch { return ""; } }
+        static IDictionary<string, object> Row(string label, object value, string access) =>
+            new Dictionary<string, object> { ["label"] = label, ["value"] = value ?? "", ["access"] = access };
+    }
+}

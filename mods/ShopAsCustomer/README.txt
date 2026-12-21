@@ -1,4 +1,4 @@
-Shop As Customer 1.0.0 - Eco 0.14.3.2 - server side only, no client download, no overrides
+Shop As Customer 1.0.1 - Eco 0.14.3.2 - server side only, no client download, no overrides
 
 Buy from (and sell to) a store you manage yourself, as a normal customer.
 In Eco everyone with full access to a store (the owner, board members, deed managers, mayors...) only gets the management
@@ -17,14 +17,18 @@ MaxDistance            10     how close you must stand to the store (metres)
 OnlyForStoreManagers   true   only people with full access to that store may use /customer there; others use the normal screen
 LogTrades              true   every /customer trade is written to the server log
 
+EASYSERVER (optional)
+With EasyServer by Orflash-EcoSim the settings show up in Mods & Plugins > Plugins: switch the integration on and pick a page.
+
 INSTALL
-Copy Mods/UserCode/ShopAsCustomer into your server's Mods/UserCode/ and restart. The log shows "[ShopAsCustomer] 1.0.0 loaded".
+Copy Mods/UserCode/ShopAsCustomer into your server's Mods/UserCode/ and restart. The log shows "[ShopAsCustomer] 1.0.1 loaded".
 Remove the folder to uninstall; nothing is saved in the world.
 
 SERVER LOAD
 Nothing runs in the background. A command looks for the nearest store once (one pass over the world objects).
 
 CHANGELOG
+1.0.1  Optional EasyServer panel (EasyServerBridge.cs): all settings in EasyServer by Orflash-EcoSim. Without EasyServer it does nothing.
 1.0.0  First release.
 
 CREDITS
