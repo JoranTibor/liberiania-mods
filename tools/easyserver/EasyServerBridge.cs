@@ -1,5 +1,5 @@
 // EasyServer auto-bridge (optional): shows this mod's settings in the EasyServer admin panel by Orflash-EcoSim.
-// Generic: it reads the mod's normal Eco plugin config (IConfigurablePlugin) by itself, so the settings appear without
+// Generic: it reads the mod's normal Eco settings object (IConfigurablePlugin or PluginConfig<T>) by itself, so the settings appear without
 // writing them out one by one. Without EasyServer this file does nothing.
 // To reuse it in your own mod: copy this file, change the namespace and the lines marked CHANGE. Nothing else.
 // Made by JoranTibor for Liberiania [Sv Liber], after EasyServer's plugin guide (3.5). MIT licence, free to copy.
@@ -24,7 +24,16 @@ namespace MyMod                                                             // C
         const string Icon = "🧪";
         const string Page = "server";                                       // events, trades, craft, players, objects, property, laws, server, messages, mods, admin
         const string ValidationCode = "";                                   // code from the EasyServer author (optional)
-        static IConfigurablePlugin Plugin => MyModPlugin.Instance;          // your plugin instance (a static Instance set in its constructor)
+        // Where your settings live, and how to save them. Pick the form that fits your mod:
+        // (a) your plugin implements IConfigurablePlugin (Eco's admin screen shows its settings):
+        static IConfigurablePlugin Plugin => MyModPlugin.Instance;          // a static Instance, set in the plugin's constructor
+        static object Settings => Plugin?.GetEditObject();
+        static void Saved(object settings, string key) { var p = Plugin; if (p == null) return; p.SaveData(settings, key); p.OnEditObjectChanged(settings, key); }
+        static string Status() => Plugin?.GetStatus();                      // status line on the card (admins only); null for none
+        // (b) your mod keeps a PluginConfig<MySettings> itself: delete the three lines above and use these instead:
+        // static object Settings => MyModPlugin.Config?.Config;            // the MySettings object
+        // static void Saved(object settings, string key) => MyModPlugin.Config?.SaveAsync().Wait();
+        // static string Status() => null;
         // Optional: extra rows on the card, as (label, value, "user" or "admin").
         static IEnumerable<(string Label, object Value, string Access)> ExtraInfo() => Array.Empty<(string, object, string)>();
         // ── Nothing to change below ───────────────────────────────────────────────────────────────────────────
@@ -38,8 +47,8 @@ namespace MyMod                                                             // C
         public static IEnumerable<IDictionary<string, object>> EasyServerInfo()
         {
             var rows = new List<IDictionary<string, object>>();
-            var p = Plugin;
-            if (p != null) rows.Add(Row("Status", Safe(() => p.GetStatus()), "admin"));
+            var status = Safe(Status);
+            if (status.Length > 0) rows.Add(Row("Status", status, "admin"));
             foreach (var (label, value, access) in ExtraInfo()) rows.Add(Row(label, value, access));
             return rows;
         }
@@ -94,14 +103,13 @@ namespace MyMod                                                             // C
             else parsed = text;
 
             prop.SetValue(obj, parsed);
-            var p = Plugin;
-            try { p.SaveData(obj, key); } catch { }                 // writes the mod's .eco config file
-            try { p.OnEditObjectChanged(obj, key); } catch { }      // lets the mod apply the change, like Eco's own admin screen
+            try { Saved(obj, key); }                                // writes the mod's .eco config file and lets the mod apply it
+            catch (Exception e) { return Label(key) + " changed, but saving failed: " + e.Message; }
             return Label(key) + " saved: " + Show(parsed) + ".";
         }
 
         // ─── Helpers ───
-        static object Config() { try { return Plugin?.GetEditObject(); } catch { return null; } }
+        static object Config() { try { return Settings; } catch { return null; } }
 
         static IEnumerable<PropertyInfo> Props(object obj) => obj.GetType()
             .GetProperties(BindingFlags.Public | BindingFlags.Instance)

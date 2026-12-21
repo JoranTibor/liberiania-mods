@@ -2,7 +2,7 @@
 
 [EasyServer](https://mod.io/g/eco/u/orflash-ecosim) by Orflash-EcoSim is an admin panel for Eco servers. Mods can show their own card in it through a "bridge" file. EasyServer's plugin guide explains the full bridge, where you write every setting, button and value by hand.
 
-This folder has a **generic bridge** for the most common case: your mod already has a normal Eco plugin config (a class that implements `IConfigurablePlugin`, usually with `PluginConfig<YourConfig>` and a `Configs/YourMod.eco` file). The bridge reads that config by itself and shows every setting in EasyServer. Saving a setting there writes your `.eco` file and tells your mod, exactly like Eco's own admin screen.
+This folder has a **generic bridge** for the most common case: your mod already keeps its settings in a normal Eco config (`PluginConfig<YourSettings>` with a `Configs/YourMod.eco` file), either through a plugin that implements `IConfigurablePlugin` or directly. The bridge reads that settings object by itself and shows every setting in EasyServer. Saving a setting there writes your `.eco` file and, for `IConfigurablePlugin`, tells your mod, exactly like Eco's own admin screen.
 
 ## Steps
 
@@ -11,7 +11,10 @@ This folder has a **generic bridge** for the most common case: your mod already 
 3. Fill in the lines under `CHANGE: who you are`:
    - `Id`: your mod's name, never change it afterwards (EasyServer and the Verified code use it);
    - `Name`, `Version`, `Author`, `Description`, `Icon` (one emoji), `Page`;
-   - `Plugin`: your plugin instance. Most plugins don't have one yet: add `public static MyModPlugin Instance { get; private set; }` and `public MyModPlugin() { Instance = this; }`.
+   - where your settings live, in one of two forms:
+     - **(a)** your plugin implements `IConfigurablePlugin`: point `Plugin` to its instance. No instance yet? Add `public static MyModPlugin Instance { get; private set; }` and `public MyModPlugin() { Instance = this; }`.
+     - **(b)** your mod keeps a `PluginConfig<MySettings>` itself: delete the four (a) lines and use the three (b) lines; make the config reachable, e.g. `public static PluginConfig<MySettings> Config => config;`.
+   - Settings your mod only reads at start-up still save fine; they work after the next restart. Say so in a `[Description]`.
 4. Restart the server, open EasyServer → **Mods & Plugins → Plugins**, switch the integration on and pick a page.
 5. Optional: ask Orflash-EcoSim for a validation code for your `Id` (Verified badge; without it the plugin starts switched off, the admin switches it on).
 
@@ -39,6 +42,6 @@ This folder has a **generic bridge** for the most common case: your mod already 
 
 ## Tested
 
-Eco 0.14.3.2 with EasyServer 3.5: found by EasyServer, settings shown, saved to the `.eco` file and live in the mod at once (Shop As Customer, 21 Dec 2026).
+Eco 0.14.3.2 with EasyServer 3.5, through EasyServer's own plugin host: found, card and settings shown, wrong input refused with a clear message, saved to the `.eco` file and live in the mod at once. Form (a): Shop As Customer; form (b): a test build of Town Stats (21 Dec 2026).
 
 Made by JoranTibor for Liberiania [Sv Liber]. MIT licence: copy it freely. Support the server on Ko-fi (voluntary, no in-game advantage): https://ko-fi.com/jorantibor
