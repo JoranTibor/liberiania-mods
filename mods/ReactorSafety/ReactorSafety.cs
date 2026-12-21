@@ -1,4 +1,4 @@
-﻿// Reactor Safety 1.0.0 - an add-on for "Nuclear Mod & Electrician skill" by Orflash-EcoSim (https://mod.io/g/eco/m/nuclear-mod).
+﻿// Reactor Safety 1.1.0 - an add-on for "Nuclear Mod & Electrician skill" by Orflash-EcoSim (https://mod.io/g/eco/m/nuclear-mod).
 // Made by JoranTibor for the Liberiania server (Eco 0.14.3.2). Free to use, change and share (MIT); please keep the credit to Orflash-EcoSim.
 // Orflash-EcoSim may take over any part of this code in the Nuclear Mod. This add-on contains no files of the Nuclear Mod.
 //

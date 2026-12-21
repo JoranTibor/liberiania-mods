@@ -1,4 +1,4 @@
-Reactor Safety (add-on for the Nuclear Mod by Orflash-EcoSim) 1.0.0 - Eco 0.14.3.2 - server side only
+Reactor Safety (add-on for the Nuclear Mod by Orflash-EcoSim) 1.1.0 - Eco 0.14.3.2 - server side only
 
 Original mod: Nuclear Mod & Electrician skill by Orflash-EcoSim, https://mod.io/g/eco/m/nuclear-mod
 Needs: Nuclear Mod 14.31a or newer. Optional: DiscordLink, https://mod.io/g/eco/m/discordlink
@@ -36,11 +36,16 @@ INSTALL
 3. Start the server. The log shows "[ReactorSafety] loaded: ...".
 Remove the folder to go back to the Nuclear Mod's own behaviour; the world loads normally.
 
+EASYSERVER (optional)
+With EasyServer (https://mod.io/g/eco/m/easyserver-for-evo-v14) the settings show up in Mods & Plugins > Plugins: switch the integration on and pick a page.
+Saving a setting there writes Configs/ReactorSafety.eco and applies it to every reactor at once.
+
 GOOD TO KNOW (Nuclear Mod 14.31a)
 The zip of 14.31a holds PowerConverterComponent.cs twice, so a server does not start ("error CS0229").
 Delete UserCode/Electrician/PowerConverterComponent.cs and keep the one in Electrician/Recipe.
 
 CHANGELOG
+1.1.0  Optional EasyServer panel (EasyServerBridge.cs, Verified): reactors, the settings and a Discord test button in EasyServer by Orflash-EcoSim. Without EasyServer the file does nothing.
 1.0.0  First release.
 
 CREDITS
