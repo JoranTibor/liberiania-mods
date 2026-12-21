@@ -32,6 +32,7 @@ A **living, never ending Eco world** (NL/ENG). Never wiped, no meteor, **your bu
 | [DingDong Visitors](mods/DingDongVisitors/) | 1.0.1 | [mod.io](https://mod.io/g/eco/m/dingdong-visitors-dingdong-add-on) | add-on: needs DingDong by bushusuper |
 | [Draft Title Cleanup](mods/DraftTitleCleanup/) | 1.0.0 | [mod.io](https://mod.io/g/eco/m/draft-title-cleanup) | – |
 | [Fair Room Value](mods/FairRoomValue/) | 1.0.1 | [mod.io](https://mod.io/g/eco/m/fair-room-value) | – |
+| [Inventory Lock Guard](mods/InventoryLockGuard/) | 1.0.0 | [mod.io](https://mod.io/g/eco/m/inventory-lock-guard) | admin tool for Eco bug #16378 (crafting stops server-wide) |
 | [Liberiania Casino (beta)](mods/LiberianiaCasino/) | 0.4.0-beta | [mod.io](https://mod.io/g/eco/m/liberiania-casino) | open test; optional: Liberiania Companies |
 | [Liberiania Companies (beta)](mods/LiberianiaCompanies/) | 0.9.1-beta | [mod.io](https://mod.io/g/eco/m/liberiania-companies) | open test |
 | [Liberiania Module Power](mods/LiberianiaModulePower/) | 1.0.0 | [mod.io](https://mod.io/g/eco/m/liberiania-module-power) | not together with another mod that uses `ModsPostInitialize` on these four tables |
