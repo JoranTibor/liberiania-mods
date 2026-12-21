@@ -1,6 +1,6 @@
 # Inventory Lock Guard 1.0.0 (Eco 0.14.3)
 
-Notices when crafting stops for everyone because a player's inventory stays locked, and tells the admins.
+**Temporary workaround** until Strange Loop Games' fix for #16378 is in a build. Notices when crafting stops for everyone because a player's inventory stays locked, and tells the admins.
 
 ## Why
 In Eco 0.14.3 a player inventory can stay locked forever. Strange Loop Games' release note for **#16378**: *crafting and all other world objects stopped working server-wide when a player's food spoiled or moved while the "eat to work" prompt was open.* Only a restart fixes it. Until the fix is in a build, players usually notice first ("nothing crafts any more").

@@ -1,6 +1,7 @@
 // Inventory Lock Guard 1.0.0 (Eco 0.14.3) by JoranTibor (Liberiania [Sv Liber], https://discord.gg/sQHU6FVXKV)
 // Open source: https://github.com/JoranTibor/liberiania-mods
 //
+// Temporary workaround: remove this mod once the fix for #16378 is in your Eco build.
 // Why: in Eco 0.14.3 a player's inventory can stay locked forever. Strange Loop Games' bug #16378: when food spoils or
 // moves while the "eat to work" prompt is open, the game leaves the inventory lock of that player taken. From then on
 // crafting and other world objects stop working for everyone, until the server restarts. This mod cannot release the
