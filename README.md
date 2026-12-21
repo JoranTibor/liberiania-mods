@@ -42,7 +42,7 @@ A **living, never ending Eco world** (NL/ENG). Never wiped, no meteor, **your bu
 | [Spoiled Food Is Garbage](mods/SpoiledFoodGarbage/) | 1.0.0 | [mod.io](https://mod.io/g/eco/m/spoiled-food-is-garbage) | – |
 | [StorageMore Waste Fix](mods/StorageMoreWasteFix/) | 1.0.0 | [mod.io](https://mod.io/g/eco/m/storagemore-waste-fix-storagemore-add-on) | add-on: needs StorageMore by Plex_ |
 | [TasteBuds Cleanup](mods/TasteBudsCleanup/) | 1.0.0 | [mod.io](https://mod.io/g/eco/m/tastebuds-cleanup) | – |
-| [Town Stats (beta)](mods/TownStats/) | 1.1.0-beta | [mod.io](https://mod.io/g/eco/m/town-stats) | web page in the server's web menu |
+| [Town Stats (beta)](mods/TownStats/) | 1.2.0-beta | [mod.io](https://mod.io/g/eco/m/town-stats) | web page in the server's web menu |
 | [Work Order Needs](mods/WorkOrderNeeds/) | 1.1.0 | [mod.io](https://mod.io/g/eco/m/work-order-needs) | optional: Shopping List by bushusuper |
 
 **Tool:** [Eco Server Watchdog (Windows)](tools/EcoServerWatchdog/) 1.3.0 ([mod.io](https://mod.io/g/eco/m/eco-server-watchdog-windows)): PowerShell scripts that restart a Windows Eco server after a crash or power cut, roll back a broken mod update and put DLL mod updates in place at the next start.
