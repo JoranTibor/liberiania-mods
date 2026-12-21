@@ -3,6 +3,8 @@
 Newest first. The full history of each mod is in the README of its folder and on its mod.io page.
 
 ## 2026-12-21
+- **Reactor Safety 1.0.0** – source added to this repository (on mod.io since 18 Dec 2026): add-on for the Nuclear Mod by Orflash-EcoSim; configurable time until a reactor without cooling water explodes, explosion size, warnings in game and on Discord.
+- README: built for Eco 0.14.3.2 (release-1136); Eco Server Watchdog 1.3.1 in the table.
 - **Town Stats 1.2.0-beta** – culture balance per settlement: the three sources (citizens, buildings and art, activity) as earned and as counted by Eco's balance rule, the level sources count in full up to, and the weakest source; in `/townstats` and on the web page.
 - **Artist Bonus 2.0.0** – back for Eco 0.14.3, without replacing game files: a picture on another player's property gives a little game reputation to the artist (+1 per property, max 5), to the picture (+1) and to the deed (+1 per other artist, max 5). Follows the world hourly; `/artistbonus`; nothing new in the world save. Tested on a 0.14.3.2 test server, not yet in the client.
 
