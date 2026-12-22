@@ -1,4 +1,4 @@
-// Shop As Customer 1.0.1 - buy from (and sell to) a store you manage yourself, as a normal customer.
+// Shop As Customer 1.0.2 - buy from (and sell to) a store you manage yourself, as a normal customer.
 // Eco shows everyone with full access to a store (owners, board members, deed managers, mayors...) the management screen,
 // so they can never buy there. This mod adds the chat command /customer: stand next to the store and buy or sell through
 // Eco's own trade code (prices, stock, limits, taxes, laws, trade journal and notifications all work as normal).
@@ -41,7 +41,7 @@ namespace ShopAsCustomer
 
     public class ShopAsCustomerPlugin : IModKitPlugin, IInitializablePlugin, IConfigurablePlugin
     {
-        public const string Version = "1.0.1";
+        public const string Version = "1.0.2";
         public static ShopAsCustomerPlugin Instance { get; private set; }
         readonly PluginConfig<ShopAsCustomerConfig> config = new("ShopAsCustomer");
         static readonly ShopAsCustomerConfig Defaults = new();

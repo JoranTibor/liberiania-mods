@@ -23,7 +23,7 @@ namespace ShopAsCustomer                                                    // C
         const string Description = "Lets store owners and managers buy from and sell to their own store with /customer.";
         const string Icon = "🛒";
         const string Page = "server";                                       // events, trades, craft, players, objects, property, laws, server, messages, mods, admin
-        const string ValidationCode = "";                                   // code from the EasyServer author (optional)
+        const string ValidationCode = "ES-UEI20-9N4XH-ND";                                 // code from the EasyServer author (optional)
         static IConfigurablePlugin Plugin => ShopAsCustomerPlugin.Instance; // your plugin instance
         // Optional: extra rows on the card, as (label, value, "user" or "admin").
         static IEnumerable<(string Label, object Value, string Access)> ExtraInfo() => Array.Empty<(string, object, string)>();

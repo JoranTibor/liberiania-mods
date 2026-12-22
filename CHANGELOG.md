@@ -2,6 +2,9 @@
 
 Newest first. The full history of each mod is in the README of its folder and on its mod.io page.
 
+## 2026-12-22
+- **Shop As Customer 1.0.2** – EasyServer Verified badge (validation code from Orflash-EcoSim).
+
 ## 2026-12-21
 - **Shop As Customer 1.0.1** – optional EasyServer panel through the new generic bridge.
 - **tools/easyserver** – EasyServer auto-bridge: one generic `EasyServerBridge.cs` that reads a mod's `IConfigurablePlugin` config and shows every setting in EasyServer (bool, numbers, enum, text), with save and apply. Tested end to end with EasyServer 3.5.
