@@ -2,6 +2,9 @@
 
 Newest first. The full history of each mod is in the README of its folder and on its mod.io page.
 
+## 2026-12-30
+- **Town Stats 1.2.1-beta** – optional EasyServer panel (generic bridge from `tools/easyserver`, form b). Compiled against Eco 0.14.3.3 (1139).
+
 ## 2026-12-22
 - **Shop As Customer 1.0.2** – EasyServer Verified badge (validation code from Orflash-EcoSim).
 
