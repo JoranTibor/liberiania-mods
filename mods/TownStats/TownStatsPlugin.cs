@@ -42,7 +42,7 @@ namespace TownStats
 
     public class TownStatsPlugin : IModKitPlugin, IInitializablePlugin, IWebPlugin
     {
-        public const string Version = "1.2.1-beta";
+        public const string Version = "1.2.2-beta";
         public static TownStatsSettings Settings = new TownStatsSettings();
         static PluginConfig<TownStatsSettings> config;
         public static PluginConfig<TownStatsSettings> Config => config;   // for the optional EasyServer panel

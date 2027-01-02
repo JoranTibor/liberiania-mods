@@ -23,7 +23,7 @@ namespace TownStats                                                             
         const string Description = "History of every settlement on a web page: culture, citizens, buildings and claimed land over time.";
         const string Icon = "📈";
         const string Page = "server";                                       // events, trades, craft, players, objects, property, laws, server, messages, mods, admin
-        const string ValidationCode = "";                                   // code from the EasyServer author (optional)
+        const string ValidationCode = "ES-WE153-DM031-4W"; // code from the EasyServer author (optional)
         // Where your settings live, and how to save them. Pick the form that fits your mod:
         // (a) your plugin implements IConfigurablePlugin (Eco's admin screen shows its settings):
         // (b) your mod keeps a PluginConfig<MySettings> itself: delete the three lines above and use these instead:
