@@ -2,6 +2,9 @@
 
 Newest first. The full history of each mod is in the README of its folder and on its mod.io page.
 
+## 2027-01-02
+- **Liberiania Companies 0.10.0-beta** – units for sale: offer units to one player or to every member, the buyer accepts in `/companies` and pays the seller with an ordinary Eco transfer, then the units move (never one without the other); a partnership votes on every sale, a private limited company gives the members 24 hours' first refusal on a sale to an outsider; leaving by selling to the members; optional EasyServer panel; `PayResult` inside; guide: laws and companies, test steps 23-27. `UnitsEnabled` stays off by default. Compiled against Eco 0.14.3.3 (1139).
+
 ## 2026-12-30
 - **Town Stats 1.2.1-beta** – optional EasyServer panel (generic bridge from `tools/easyserver`, form b). Compiled against Eco 0.14.3.3 (1139).
 
