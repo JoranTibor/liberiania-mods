@@ -62,7 +62,8 @@ namespace LiberianiaCompanies
             sb.AppendLine("/company list   and   /company info <name>");
             sb.AppendLine("/company admit <company>, <player>: propose to invite someone;  /company join <company>: ask to join yourself;  /company accept|decline <company>: answer an invitation");
             sb.AppendLine("/company fee <company>, <amount>, <once|periodic>, <hours>: propose what membership costs;  /company fees <company>: who paid");
-            sb.AppendLine("/company transfer <company>, <player>, <units>: hand units to someone, within the rules of the form");
+            sb.AppendLine("/company transfer <company>, <player>, <units>: hand units to someone for free, within the rules of the form");
+            sb.AppendLine("/company offer <company>, <units>, <price per unit>[, <player>]: offer units for sale;  /company offers [company]: what is on offer;  /company buy <number>: accept;  /company withdraw <number>");
             sb.AppendLine("/company payout <company>, <amount>, <currency (optional)>: propose a payout to the members");
             sb.AppendLine("/company buyin <company>, <amount>: propose what a new member pays in per unit");
             sb.AppendLine("/company profitrule <company>, pershare|equal|wages  and  /company reserve <company>, <percent>: propose how profit is shared and how much stays behind");
@@ -142,8 +143,35 @@ namespace LiberianiaCompanies
             if (text == null) Say(user, "No company with that name."); else Panel(user, "Membership fee", text);
         }
 
-        [ChatSubCommand("Company", "Hand units to someone: /company transfer <company>, <player>, <units>", ChatAuthorizationLevel.User)]
+        [ChatSubCommand("Company", "Hand units to someone for free: /company transfer <company>, <player>, <units>", ChatAuthorizationLevel.User)]
         public static void Transfer(User user, string company, string player, int units) { if (Blocked(user) || Off(user, CompaniesPlugin.Settings.UnitsEnabled, "Units")) return; Say(user, Companies.Transfer(user, company, player, units)); }
+
+        // 0.10.0: units for sale
+        [ChatSubCommand("Company", "Offer units for sale: /company offer <company>, <units>, <price per unit>[, <player>] (no player = to every member)", ChatAuthorizationLevel.User)]
+        public static void Offer(User user, string company, int units, float pricePerUnit, string player = "") { if (Blocked(user) || Off(user, CompaniesPlugin.Settings.UnitsEnabled, "Units")) return; Say(user, Companies.Offer(user, company, units, pricePerUnit, player)); }
+
+        [ChatSubCommand("Company", "Units on offer: /company offers [company] (without a company: the offers you can accept)", ChatAuthorizationLevel.User)]
+        public static void Offers(User user, string company = "")
+        {
+            if (Blocked(user) || Off(user, CompaniesPlugin.Settings.UnitsEnabled, "Units")) return;
+            string text;
+            lock (CompaniesPlugin.Lock)
+            {
+                if (string.IsNullOrWhiteSpace(company))
+                {
+                    var list = Companies.OffersFor(user);
+                    text = list.Count == 0 ? "No units are on offer to you right now." : "Units offered to you (accept with /company buy <number>):\n" + string.Join("\n", list.Select(Companies.OfferLine));
+                }
+                else { var c = Companies.Find(company); var f = c == null ? null : Companies.Form(c.Form); text = c == null || f == null ? "No company with that name." : Companies.OffersText(c, f, user); }
+            }
+            Panel(user, "Units on offer", text);
+        }
+
+        [ChatSubCommand("Company", "Accept an offer of units: /company buy <offer number>", ChatAuthorizationLevel.User)]
+        public static void Buy(User user, int offer) { if (Blocked(user) || Off(user, CompaniesPlugin.Settings.UnitsEnabled, "Units")) return; Say(user, Companies.Accept(user, offer)); }
+
+        [ChatSubCommand("Company", "Withdraw your offer of units: /company withdraw <offer number>", ChatAuthorizationLevel.User)]
+        public static void Withdraw(User user, int offer) { if (Blocked(user)) return; Say(user, Companies.Withdraw(user, offer)); }
 
         [ChatSubCommand("Company", "Propose a payout to the members: /company payout <company>, <amount>, <currency (optional)>", ChatAuthorizationLevel.User)]
         public static void Payout(User user, string company, float amount, string currency = "") { if (Blocked(user) || Off(user, CompaniesPlugin.Settings.PayoutsEnabled, "Payouts")) return; Say(user, Companies.Payout(user, company, amount, currency)); }
@@ -308,7 +336,7 @@ namespace LiberianiaCompanies
                     var f = c == null ? null : Companies.Form(c.Form);
                     if (c == null || f == null) continue;
                     if (!LegalFormRules.Votes(f, Companies.Holdings(c, f), c.Board).ContainsKey(user.Name) && !user.IsAdmin) continue;
-                    sb.AppendLine("#" + p.Id + "  " + c.Name + ": " + p.What + " " + p.A + (p.Amount > 0 ? " " + Companies.Money(p.Amount) : "") + (p.Units > 0 ? " " + p.Units + " units" : "") + (string.IsNullOrEmpty(p.B) ? "" : " -> " + p.B) +
+                    sb.AppendLine("#" + p.Id + "  " + c.Name + ": " + p.What + " " + p.A + (p.Amount > 0 ? " " + Companies.Money(p.Amount) : "") + (p.Units > 0 ? " " + p.Units + (p.What == "sale" ? " (offer)" : " units") : "") + (string.IsNullOrEmpty(p.B) ? "" : " -> " + p.B) +
                                   "  (by " + p.By + ", " + p.Ballots.Count(b => b.Value) + " yes, " + p.Ballots.Count(b => !b.Value) + " no)");
                 }
             Panel(user, "Open proposals", sb.Length == 0 ? "Nothing to vote on." : sb.ToString() + "\nVote with /company vote <number>, yes|no");

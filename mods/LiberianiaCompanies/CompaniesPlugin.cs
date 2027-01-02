@@ -1,4 +1,6 @@
-// Liberiania Companies (light) 0.9.0 - test version. 0.9.0 (feedback 17-12, interface): the main menu and the company menu are one Eco
+// Liberiania Companies (light) 0.10.0 - test version. 0.10.0: units for sale (offer, accept, Eco transfer, units move; the legal form
+// decides on a vote or the members' first refusal), leaving by selling to the members, EasyServer panel (optional), PayResult inside.
+// 0.9.1: resident titles follow move-ins at once, "rent to company" also moves running rent. 0.9.0 (feedback 17-12, interface): the main menu and the company menu are one Eco
 // window with a row and a button per part (ViewEditor + ButtonList), grouped, with live numbers; pop-ups stay as fallback (setting WindowMenu).
 // 0.8.0 (feedback 17-12): partnership and private company take members
 // (equal share), a board seat needs the player's own yes, long messages in a window, explanations in the menu, profit sharing.
@@ -48,6 +50,10 @@ namespace LiberianiaCompanies
         public bool WagesEnabled { get; set; } = true;
         public bool PayoutsEnabled { get; set; } = false;
         public bool UnitsEnabled { get; set; } = false;
+        /// <summary>0.10.0: an offer of units for sale closes by itself after this many hours (0 = never).</summary>
+        public double OfferHours { get; set; } = 168;
+        /// <summary>0.10.0: private limited company: when units are offered to an outsider, the members may take them at the same terms for this many hours first (0 = no waiting time).</summary>
+        public double MembersFirstHours { get; set; } = 24;
         /// <summary>Membership fees: a fee the members voted for, once on joining or every period.</summary>
         public bool FeesEnabled { get; set; } = true;
         /// <summary>Periods that fall due after a member has been offline longer than this many days are not charged (0 = always charged).</summary>
@@ -168,6 +174,8 @@ namespace LiberianiaCompanies
         public int NextId { get; set; } = 1;
         public List<Company> Companies { get; set; } = new List<Company>();
         public List<Proposal> Proposals { get; set; } = new List<Proposal>();
+        /// <summary>0.10.0: units on offer.</summary>
+        public List<UnitOffer> Offers { get; set; } = new List<UnitOffer>();
     }
 
     public class CompaniesPlugin : IModKitPlugin, IInitializablePlugin, IGameActionAware
@@ -222,7 +230,7 @@ namespace LiberianiaCompanies
             catch (Exception e) { Note("wage sample failed: " + e.Message); }
         }
 
-        public const string Version = "0.9.1";
+        public const string Version = "0.10.0";
         public static CompaniesPlugin Obj;
         public static CompaniesSettings Settings = new CompaniesSettings().Fill();
         public static CompaniesData Data = new CompaniesData();
@@ -248,6 +256,7 @@ namespace LiberianiaCompanies
                 if (this.dataConfig.Config != null) Data = this.dataConfig.Config;
                 if (Data.Companies == null) Data.Companies = new List<Company>();
                 if (Data.Proposals == null) Data.Proposals = new List<Proposal>();
+                if (Data.Offers == null) Data.Offers = new List<UnitOffer>();
                 foreach (var c in Data.Companies) { if (c.Employees == null) c.Employees = new List<Employee>(); if (c.Deeds == null) c.Deeds = new List<int>(); if (c.Fee == null) c.Fee = new FeeRule(); if (c.Dues == null) c.Dues = new Dictionary<string, MemberDues>(); if (c.Invites == null) c.Invites = new List<string>(); if (c.Activities == null) c.Activities = new List<Activity>(); foreach (var a in c.Activities) if (a.Deeds == null) a.Deeds = new List<int>(); }
                 Companies.RefreshEmployeeNames();
                 ActionUtil.AddListener(this);
@@ -329,11 +338,20 @@ namespace LiberianiaCompanies
             return result;
         }
 
+        /// <summary>Old form of TryPay for the existing callers: null when the money moved (or there was nothing to pay), otherwise the reason.</summary>
         static string Pay(BankAccount from, BankAccount to, Currency cur, double amount, string why, User notify)
         {
-            if (cur == null) return "the currency of this company no longer exists; set a new one before paying";   // like Eco's own laws: no transfer without a currency
-            if (from == null || to == null) return "account not found";
-            if (amount <= 0) return null;
+            var r = TryPay(from, to, cur, amount, why, notify);
+            return r.Ok ? null : r.Message;
+        }
+
+        /// <summary>0.10.0: one payment as an ordinary Eco transfer. Paid: the money moved. Skipped: nothing to pay (0 or less). Refused: Eco or a law said no
+        /// (no second try). Error: an exception; if the money had moved before it, that still counts as Paid, so nothing is ever paid twice.</summary>
+        static PayResult TryPay(BankAccount from, BankAccount to, Currency cur, double amount, string why, User notify)
+        {
+            if (cur == null) return PayResult.Refused("the currency of this company no longer exists; set a new one before paying");   // like Eco's own laws: no transfer without a currency
+            if (from == null || to == null) return PayResult.Refused("account not found");
+            if (amount <= 0 || double.IsNaN(amount)) return PayResult.Skipped("nothing to pay");
             double before; try { before = from.GetCurrencyHoldingVal(cur); } catch { before = double.NaN; }
             string error = null;
             // First as a transfer without a sender; if Eco insists on a sender, once more in the name of the account's own manager.
@@ -345,18 +363,18 @@ namespace LiberianiaCompanies
                     data.Currency = cur; data.Amount = (float)amount; data.SourceAccount = from; data.TargetAccount = to;
                     data.Sender = sender; data.SuperAccess = true; data.TransferDescription = Localizer.NotLocalizedStr(why);
                     var r = Transfers.TransferNow(sender, data);     // an ordinary Eco transfer: taxes and laws apply
-                    if (r.Success) return null;
-                    return r.Message.ToString() ?? "transfer refused";  // refused by Eco or by a law: no second try
+                    if (r.Success) return PayResult.Paid();
+                    return PayResult.Refused(r.Message.ToString() ?? "transfer refused");  // refused by Eco or by a law: no second try
                 }
                 catch (Exception e)
                 {
                     error = e.Message;
                     // Did the money move before the error? Then it counts as paid; never pay twice.
-                    try { if (!double.IsNaN(before) && before - from.GetCurrencyHoldingVal(cur) >= amount * 0.5) { CompaniesPlugin.Note("transfer reported an error after paying (" + e.Message + ")"); return null; } } catch { }
+                    try { if (!double.IsNaN(before) && before - from.GetCurrencyHoldingVal(cur) >= amount * 0.5) { CompaniesPlugin.Note("transfer reported an error after paying (" + e.Message + ")"); return PayResult.Paid(); } } catch { }
                     if (sender != null || notify != null) break;
                 }
             }
-            return error ?? "transfer failed";
+            return PayResult.Failed(error ?? "transfer failed");
         }
 
         static User Manager(BankAccount account)
@@ -463,6 +481,7 @@ namespace LiberianiaCompanies
                     if (c.Invites.Contains(u.Name, StringComparer.OrdinalIgnoreCase)) invited.Add(c.Name);
                     if (c.BoardInvites != null && c.BoardInvites.Contains(u.Name, StringComparer.OrdinalIgnoreCase)) invited.Add(c.Name + " (board seat)");
                 }
+                if (S.UnitsEnabled) { int offers = OffersFor(u).Count; if (offers > 0) invited.Add(offers + " offer" + (offers == 1 ? "" : "s") + " of units for sale"); }
                 if (changed) CompaniesPlugin.SaveData();
                 if (invited.Count > 0) try { u.Player?.InfoBoxLocStr("You are invited to join " + string.Join(", ", invited) + ". Type /companies to accept or decline."); } catch { }
             }
@@ -833,6 +852,7 @@ namespace LiberianiaCompanies
                     try { if (RunPayroll(c, false).Count > 0) changed = true; } catch (Exception e) { CompaniesPlugin.Note("payroll failed for " + c.Name + ": " + e.Message); }
                 foreach (var c in D.Companies.Where(x => !x.Closed && x.Fee != null && x.Fee.Active))
                     try { if (CollectDues(c, Form(c.Form))) changed = true; } catch (Exception e) { CompaniesPlugin.Note("membership fees failed for " + c.Name + ": " + e.Message); }
+                try { if (SweepOffers()) changed = true; } catch (Exception e) { CompaniesPlugin.Note("offer sweep failed: " + e.Message); }
                 if (D.Proposals.Count > 300)
                 {
                     var old = new HashSet<Proposal>(D.Proposals.Where(x => x.Done).Take(D.Proposals.Count - 200));
@@ -899,6 +919,15 @@ namespace LiberianiaCompanies
                     if (why != null) return "Not transferred: " + why;
                     MoveUnits(c, p.A, p.B, p.Units);
                     return p.Units + " units from " + p.A + " to " + p.B + ".";
+                }
+                case "sale":
+                {
+                    // 0.10.0: the vote on a sale passed (p.Units holds the offer id, p.B the buyer). Pay and move the units now.
+                    var o = Offers.FirstOrDefault(x => x.Id == (int)p.Units);
+                    var buyer = UserByName(p.B);
+                    if (o == null) return "Not sold: the offer no longer exists.";
+                    if (buyer == null) return "Not sold: the buyer was not found.";
+                    return Settle(o, c, f, buyer, true);
                 }
                 case "form":
                 {
@@ -1125,7 +1154,13 @@ namespace LiberianiaCompanies
                 {
                     long units = c.Units[user.Name];
                     var price = LegalFormRules.ExitPricePerUnit(f, c.BuyIn, Balance(c), c.Units.Values.Sum());
-                    if (price == null) return "In a " + f.DisplayName + " you leave by handing your units to someone else: /company transfer.";
+                    if (price == null)
+                    {
+                        // 0.10.0: SellToMembers: leaving means offering all your units to the members; you are out the moment one of them buys.
+                        if (f.Exit == ExitRule.SellToMembers && S.UnitsEnabled && f.Transfer != ShareTransfer.None)
+                            return "In a " + f.DisplayName.ToLowerInvariant() + " you leave by selling your units to the members: choose \"Leave: offer all my units to the members\" in the menu (or /company offer " + c.Name + ", " + units + ", <price per unit>) and you are out the moment a member buys them.";
+                        return "In a " + f.DisplayName.ToLowerInvariant() + " you leave by handing your units to someone else: /company transfer.";
+                    }
                     double due = Math.Floor(price.Value * units * 100.0) / 100.0;
                     if (due > 0)
                     {
@@ -1134,8 +1169,9 @@ namespace LiberianiaCompanies
                     }
                     c.Units.Remove(user.Name);
                 }
-                if (c.Board.Count > 1 || !f.HasShares) c.Board.RemoveAll(b => string.Equals(b, user.Name, StringComparison.OrdinalIgnoreCase));
+                c.Board.RemoveAll(b => string.Equals(b, user.Name, StringComparison.OrdinalIgnoreCase));   // 0.10.0: whoever leaves is off the board, also when they were the only board member
                 if (c.Board.Count == 0) c.Board.Add(Holdings(c, f).Keys.First());
+                try { var acc = Account(c); if (acc != null && !c.Board.Contains(user.Name, StringComparer.OrdinalIgnoreCase)) acc.DualPermissions.ManagerSet.Remove(user); } catch { }
                 string owedText = c.Dues.TryGetValue(user.Name, out var dues) && dues.Owed >= 0.01 ? " (membership fee still owed: " + Money(dues.Owed) + ")" : "";
                 c.Dues.Remove(user.Name);
                 LogLine(c, user.Name + " left" + owedText);
@@ -1197,6 +1233,8 @@ namespace LiberianiaCompanies
                 long all = c.Units.Values.Sum();
                 sb.AppendLine("Units (" + all + "): " + string.Join(", ", c.Units.Where(u => u.Value > 0).OrderByDescending(u => u.Value).Select(u => u.Key + " " + u.Value + (all > 0 ? " (" + Math.Round(100.0 * u.Value / all) + " %)" : ""))));
                 if (c.BuyIn > 0) sb.AppendLine("Buy-in: " + Money(c.BuyIn) + " " + c.Currency + " per unit");
+                var offers = OffersOf(c);
+                if (offers.Count > 0) sb.AppendLine("Units on offer: " + string.Join("; ", offers.Select(o => "#" + o.Id + " " + o.Units + " of " + o.Seller + " at " + Money(o.PricePerUnit) + (o.Buyer == "" ? " to any member" : " to " + o.Buyer))));
             }
             if (f != null && S.FeesEnabled && c.Fee != null && c.Fee.Active) sb.AppendLine("Membership fee: " + c.Fee.Describe(c.Currency));
             if (c.Invites.Count > 0) sb.AppendLine("Invited: " + string.Join(", ", c.Invites));
@@ -1204,7 +1242,7 @@ namespace LiberianiaCompanies
             if (c.Employees.Count > 0)
                 sb.AppendLine("Employees: " + string.Join(", ", c.Employees.Select(e => e.Name + " (" + e.Rules.Count + " wage rule(s)" + (e.Owed >= 0.01 ? ", owed " + Money(e.Owed) : "") + ")")) + "  -> /company wages " + c.Name);
             var open = D.Proposals.Where(p => p.CompanyId == c.Id && !p.Done).ToList();
-            if (open.Count > 0) sb.AppendLine("Open proposals: " + string.Join("; ", open.Select(p => "#" + p.Id + " " + p.What + " " + p.A + (p.Amount > 0 ? " " + Money(p.Amount) : "") + (p.Units > 0 ? " " + p.Units : "") + " (" + p.Ballots.Count(b => b.Value) + " yes, " + p.Ballots.Count(b => !b.Value) + " no)")));
+            if (open.Count > 0) sb.AppendLine("Open proposals: " + string.Join("; ", open.Select(p => "#" + p.Id + " " + p.What + " " + p.A + (p.Amount > 0 ? " " + Money(p.Amount) : "") + (p.Units > 0 ? " " + p.Units + (p.What == "sale" ? " (offer)" : "") : "") + " (" + p.Ballots.Count(b => b.Value) + " yes, " + p.Ballots.Count(b => !b.Value) + " no)")));
             sb.AppendLine();
             sb.AppendLine("Last entries:");
             foreach (var l in c.Log.AsEnumerable().Reverse().Take(12)) sb.AppendLine("  " + l);

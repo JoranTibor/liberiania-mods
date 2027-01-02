@@ -164,11 +164,12 @@ namespace LiberianiaCompanies
             var later = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // invitations the player wants to decide on later: asked once per menu
             while (true)
             {
-                List<Company> mine; int open; List<string> invites, boardInvites;
+                List<Company> mine; int open, offers; List<string> invites, boardInvites;
                 lock (CompaniesPlugin.Lock)
                 {
                     mine = CompaniesPlugin.Data.Companies.Where(c => !c.Closed && Involved(c, user)).OrderBy(c => c.Name).ToList();
                     open = VotableProposals(user).Count;
+                    offers = S.UnitsEnabled ? Companies.OffersFor(user).Count : 0;
                     invites = Companies.InvitesFor(user).Where(n => !later.Contains(n)).ToList();
                     boardInvites = Companies.BoardInvitesFor(user).Where(n => !later.Contains("board:" + n)).ToList();
                 }
@@ -193,6 +194,7 @@ namespace LiberianiaCompanies
                 rows.Add(("All companies on this server", "List", "m2"));
                 rows.Add(("<b>Decide</b>", null, null));
                 rows.Add(("Vote on proposals: " + (open == 0 ? "nothing waits for your vote" : open + " waiting for your vote"), "Vote", "m3"));
+                if (S.UnitsEnabled && offers > 0) rows.Add(("Units offered to you: " + offers + " offer" + (offers == 1 ? "" : "s"), "View", "m7"));
                 rows.Add(("<b>Help</b>", null, null));
                 rows.Add(("How wages work", "Read", "m4"));
                 rows.Add(("The legal forms", "Read", "m5"));
@@ -218,6 +220,7 @@ namespace LiberianiaCompanies
                     case 4: CompaniesCommands.WageHelp(user); return;
                     case 5: CompaniesCommands.Forms(user); return;
                     case 6: if (feedback) Panel(p, "Feedback", S.FeedbackText); return;
+                    case 7: await OffersWizard(p, user); break;
                 }
             }
         }
@@ -243,6 +246,7 @@ namespace LiberianiaCompanies
         static string ProposalLine(Proposal pr)
         {
             var c = CompaniesPlugin.Data.Companies.FirstOrDefault(x => x.Id == pr.CompanyId);
+            if (pr.What == "sale") return "#" + pr.Id + " " + (c?.Name ?? "?") + ": sale of units from " + pr.A + " to " + pr.B + " for " + N(pr.Amount) + " (offer #" + pr.Units + ") (" + pr.Ballots.Count(b => b.Value) + " yes, " + pr.Ballots.Count(b => !b.Value) + " no)";
             return "#" + pr.Id + " " + (c?.Name ?? "?") + ": " + pr.What + " " + pr.A + (pr.Amount > 0 ? " " + N(pr.Amount) : "") + (pr.Units > 0 ? " " + pr.Units + " units" : "") +
                    " (" + pr.Ballots.Count(b => b.Value) + " yes, " + pr.Ballots.Count(b => !b.Value) + " no)";
         }
@@ -330,7 +334,7 @@ namespace LiberianiaCompanies
         {
             while (true)
             {
-                bool board, member, employee, hasShares, pays, solo; string header; int nMembers, nBoard, nEmployees, nRules, nDeeds, nActivities, nOpen, nInvites; string feeText;
+                bool board, member, employee, hasShares, pays, solo; string header; int nMembers, nBoard, nEmployees, nRules, nDeeds, nActivities, nOpen, nInvites, nOffers; string feeText;
                 lock (CompaniesPlugin.Lock)
                 {
                     var c = Companies.Find(companyName); var f = c == null ? null : Companies.Form(c.Form);
@@ -340,6 +344,7 @@ namespace LiberianiaCompanies
                     nMembers = Companies.Holdings(c, f).Count; nBoard = c.Board.Count; nEmployees = c.Employees.Count; nRules = c.Employees.Sum(e => e.Rules?.Count ?? 0);
                     nDeeds = c.Deeds.Count; nActivities = c.Activities?.Count ?? 0; nInvites = c.Invites.Count + (c.BoardInvites?.Count ?? 0);
                     nOpen = CompaniesPlugin.Data.Proposals.Count(x => !x.Done && x.CompanyId == c.Id);
+                    nOffers = S.UnitsEnabled ? Companies.OffersOf(c).Count : 0;
                     feeText = S.FeesEnabled && c.Fee != null && c.Fee.Active ? c.Fee.Describe(c.Currency) : "none";
                     header = "<b>" + c.Name + "</b> (" + f.DisplayName + ")\n" + (string.IsNullOrEmpty(c.Currency) ? "" : "In the account: " + Companies.Money(Companies.Balance(c)) + " " + c.Currency + "\n") +
                              "You are: " + string.Join(", ", new[] { board ? "board" : null, member ? "member" : null, employee ? "employee" : null }.Where(x => x != null));
@@ -374,7 +379,7 @@ namespace LiberianiaCompanies
                     if (S.FeesEnabled && (decides || member)) Add("Membership fee: " + feeText + "; who paid, propose a change", "Open", "fees");
                     if (S.PayoutsEnabled && pays && decides) Add("Profit: pay out to the members, sharing rule, reserve", "Open", "profit");
                     else if (!S.PayoutsEnabled && pays && decides) Add("Profit sharing: not switched on yet on this server", "Why?", "profitoff");
-                    if (S.UnitsEnabled && hasShares && member) Add("Hand units to someone", "Open", "units");
+                    if (S.UnitsEnabled && hasShares && member) Add("Units: sell, buy or hand over" + (nOffers > 0 ? "; " + nOffers + " offer" + (nOffers == 1 ? "" : "s") + " open" : ""), "Open", "units");
                 }
                 Head("Other");
                 if (decides) Add("Change legal form or dissolve (a vote)", "Open", "form");
@@ -411,13 +416,7 @@ namespace LiberianiaCompanies
                     case "profit": await ProfitWizard(p, user, companyName); break;
                     case "profitoff": Say(p, "Profit sharing (payouts to members) is not switched on yet on this server. The admins switch the parts of this test on one at a time: wages first, then profit sharing, then trading units."); break;
                     case "help": await Read(p, user, "Company menu explained", MenuHelp); break;
-                    case "units":
-                    {
-                        var to = await PickPlayer(p, "Hand units to whom?"); if (to == null) break;
-                        var n = await Number(p, "How many units?", "units", 1, 1, 1000000, true); if (n == null) break;
-                        Say(p, Companies.Transfer(user, companyName, to, (long)n.Value));
-                        break;
-                    }
+                    case "units": await UnitsWizard(p, user, companyName); break;
                     case "form":
                     {
                         var forms = S.Forms.ToList();
@@ -429,6 +428,91 @@ namespace LiberianiaCompanies
                     }
                 }
             }
+        }
+
+        // ---------- 0.10.0: units for sale ----------
+        static async Task UnitsWizard(Player p, User user, string company)
+        {
+            while (true)
+            {
+                string header; List<UnitOffer> offers; List<string> can; long mine; bool sellable, leaveBySelling; double buyIn; string currency;
+                lock (CompaniesPlugin.Lock)
+                {
+                    var c = Companies.Find(company); var f = c == null ? null : Companies.Form(c.Form);
+                    if (c == null || f == null) return;
+                    header = Companies.OffersText(c, f, user); offers = Companies.OffersOf(c);
+                    can = offers.Select(o => Companies.CannotAcceptBecause(o, c, f, user)).ToList();
+                    mine = c.Units.TryGetValue(user.Name, out var h) ? h : 0; buyIn = c.BuyIn; currency = c.Currency;
+                    sellable = f.HasShares && f.Transfer != ShareTransfer.None && mine > 0;
+                    leaveBySelling = sellable && f.Exit == ExitRule.SellToMembers && Companies.Holdings(c, f).Count > 1;
+                }
+                // the text lines of the header become plain rows; the offer lines get their own buttons below
+                var rows = new List<(string Text, string Button, string Act)>();
+                foreach (var line in header.Split('\n')) if (!string.IsNullOrWhiteSpace(line) && !line.StartsWith("  #")) rows.Add((line.Trim(), null, null));
+                if (offers.Count > 0) rows.Add(("<b>Offers</b>", null, null));
+                for (int i = 0; i < offers.Count; i++)
+                {
+                    var o = offers[i];
+                    bool own = string.Equals(o.Seller, user.Name, StringComparison.OrdinalIgnoreCase);
+                    rows.Add((Companies.OfferLine(o) + (can[i] == null ? "" : own ? "" : "  (" + can[i] + ")"), can[i] == null ? "Buy" : own ? "Withdraw" : null, can[i] == null ? "buy" + i : own ? "withdraw" + i : null));
+                }
+                rows.Add(("<b>Actions</b>", null, null));
+                if (sellable) rows.Add(("Offer some of my " + mine + " units for sale (to one player or to every member)", "Sell", "sell"));
+                if (mine > 0) rows.Add(("Hand units to someone for free", "Give", "gift"));
+                if (leaveBySelling) rows.Add(("Leave: offer all my " + mine + " units to the members; I am out the moment one buys", "Leave", "leaveoffer"));
+                rows.Add(("Back", "Back", "back"));
+                string act = await Menu(p, user, "Units of " + company, "", rows);
+                if (act == null || act == "back") return;
+                if (act.StartsWith("buy"))
+                {
+                    var o = offers[int.Parse(act.Substring(3))];
+                    if (await Confirm(p, "Buy " + o.Units + " units of " + company + " from " + o.Seller + " for " + N(Companies.OfferTotal(o)) + " " + currency + "? The money goes from your account to the seller as an ordinary transfer."))
+                        Say(p, Companies.Accept(user, o.Id));
+                    continue;
+                }
+                if (act.StartsWith("withdraw")) { Say(p, Companies.Withdraw(user, offers[int.Parse(act.Substring(8))].Id)); continue; }
+                switch (act)
+                {
+                    case "gift":
+                    {
+                        var to = await PickPlayer(p, "Hand units to whom, for free?"); if (to == null) break;
+                        var n = await Number(p, "How many units?", "units", 1, 1, Math.Max(1, mine), true); if (n == null) break;
+                        Say(p, Companies.Transfer(user, company, to, (long)n.Value));
+                        break;
+                    }
+                    case "sell":
+                    case "leaveoffer":
+                    {
+                        long units = mine;
+                        if (act == "sell") { var n = await Number(p, "How many of your " + mine + " units do you offer?", "units", Math.Min(mine, 1), 1, Math.Max(1, mine), true); if (n == null) break; units = (long)n.Value; }
+                        var price = await Number(p, "Price per unit in " + currency + " (0 = free)." + (buyIn > 0 ? " New members pay " + N(buyIn) + " per unit as buy-in." : ""), currency, buyIn > 0 ? buyIn : 1, 0, 1000000000, false);
+                        if (price == null) break;
+                        string to = "";
+                        if (act == "sell")
+                        {
+                            int k = await Pick(p, "Offer to whom?", new List<string> { "Every member of " + company + " (first to accept buys)", "One player (member or not)", "Cancel" });
+                            if (k == 1) { to = await PickPlayer(p, "Offer the units to whom?"); if (to == null) break; }
+                            else if (k != 0) break;
+                        }
+                        if (await Confirm(p, "Offer " + units + " units of " + company + " for " + N(price.Value) + " " + currency + " each (" + N(units * price.Value) + " in all) to " + (to == "" ? "every member" : to) + "?" + (act == "leaveoffer" ? " You leave the company the moment a member buys them." : "")))
+                            Say(p, Companies.Offer(user, company, units, price.Value, to, act == "leaveoffer"));
+                        break;
+                    }
+                }
+            }
+        }
+
+        /// <summary>Main menu: offers of units this player can accept, in any company (also as an outsider).</summary>
+        static async Task OffersWizard(Player p, User user)
+        {
+            List<UnitOffer> list; List<string> lines; string currency(UnitOffer o) { lock (CompaniesPlugin.Lock) return CompaniesPlugin.Data.Companies.FirstOrDefault(x => x.Id == o.CompanyId)?.Currency ?? ""; }
+            lock (CompaniesPlugin.Lock) { list = Companies.OffersFor(user); lines = list.Select(Companies.OfferLine).ToList(); }
+            if (list.Count == 0) { Say(p, "No units are on offer to you right now."); return; }
+            lines.Add("Back");
+            int i = await Pick(p, "Units offered to you. Payment is an ordinary transfer from your account to the seller.", lines);
+            if (i < 0 || i >= list.Count) return;
+            var o = list[i];
+            if (await Confirm(p, "Buy " + o.Units + " units from " + o.Seller + " for " + N(Companies.OfferTotal(o)) + " " + currency(o) + "?")) Say(p, Companies.Accept(user, o.Id));
         }
 
         // ---------- wage rule, step by step ----------
@@ -563,8 +647,9 @@ namespace LiberianiaCompanies
             "<b>Members and board</b>: members own the company (vote, share in the profit). The board runs it and manages the account. Inviting a member and proposing a board seat are votes; the player then accepts or declines themselves. The buy-in is one payment a new member makes to join.\n" +
             "<b>Membership fee</b>: a fee every member pays, once or every period, decided by vote.\n" +
             "<b>Profit</b>: pay out money to the members, by the sharing rule of the legal form; part can stay as a reserve.\n" +
+            "<b>Units</b>: your share of the company. Offer units for sale to one player or to every member; the buyer accepts in this menu and pays the seller with an ordinary transfer, then the units move. A partnership votes on every sale; in a private limited company the members may take an outsider's deal first. Handing units over for free stays possible.\n" +
             "<b>Change legal form or dissolve</b>: a vote with a larger majority.\n" +
-            "<b>Leave / Quit my job</b>: stop being a member, or stop being an employee.";
+            "<b>Leave / Quit my job</b>: stop being a member, or stop being an employee. In a partnership or private limited company you leave by selling your units to the members (menu Units); a cooperative buys them back at the buy-in.";
 
         // ---------- joining and membership fees ----------
         static async Task InviteWizard(Player p, User user, string company)

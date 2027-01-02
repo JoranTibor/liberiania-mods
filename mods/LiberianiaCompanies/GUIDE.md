@@ -1,8 +1,10 @@
-# Liberiania Companies 0.9.1 - guide for players and testers
+# Liberiania Companies 0.10.0 - guide for players and testers
 
 Companies are a choice, like everything in Eco. A company is a name, an ordinary Eco bank account and a list of people. Its **legal form** sets the rules: who can join, who decides, how profit is shared and who is liable.
 
-This is a **test version**. Wages came first; **profit sharing is the test step now** (section 3d). Trading units (shares) follows later.
+This is a **test version**. Wages came first, then profit sharing (section 3d); **0.10.0 adds trading units** (section 3e). The server switches each part on separately, so a menu row may say a part is not on yet.
+
+**New in 0.10.0:** units (your share of a company) can be **sold**: offer them to one player or to every member, the buyer accepts in `/companies` and pays the seller with an ordinary transfer, then the units move. The legal form keeps its say: a partnership votes on every sale, in a private limited company the members may take an outsider's deal first. Leaving a partnership or private company now means selling your units to the members. Admins with EasyServer see the settings in its panel.
 
 **New in 0.9.1:** residents of a hotel or flats get their title the moment they move in, the rent of people already living there follows the company account, and the activity overview shows who is paying rent.
 
@@ -100,11 +102,23 @@ Not sure what a menu option does? Your company > **What do these options mean?**
 ## 3d. Profit sharing (test step since 0.8.0)
 Your company > **Profit: payout, sharing rule, reserve**. The board or the members propose a payout from the company account; after the vote the money goes to the members by the sharing rule of the legal form (by units, equally, or by wages paid), and a part can stay behind as a reserve. A partnership needs at least two members before it can pay out. If the server has profit sharing switched off, the menu says so.
 
+## 3e. Units: buying and selling (new in 0.10.0)
+Units are your share of a company with shares (partnership, private limited company; cooperative and association have one unit per member and do not trade). Your company > **Units** shows how many units exist, how many you hold and what is on offer.
+
+- **Offer**: choose how many of your units, the price per unit (0 = free) and to whom: **every member** (the first to accept buys) or **one player**, member or not. An offer closes by itself after 7 days (server setting `OfferHours`) or when you withdraw it.
+- **Accept**: the buyer sees the offer in `/companies` (an outsider under **Units offered to you** in the main menu) and confirms. The money goes from the buyer's account to the seller's as an **ordinary Eco transfer** (taxes and laws apply), and right after that the units move. Never units without payment, never payment without units: if the units cannot move after all, the money goes straight back.
+- **The legal form decides what happens on accepting**: partnership: the **members vote** on the sale (one member, one vote); the buyer pays when the vote passes. Private limited company: a sale between members goes through at once; units offered to an outsider can be taken over by any member **at the same terms for 24 hours** first (`MembersFirstHours`). Cooperative and association: no trade.
+- **Leaving**: in a partnership or private company you leave by choosing **Leave: offer all my units to the members**; you name the price and you are out the moment a member buys. A cooperative buys your units back at the buy-in, as before.
+- **Handing units over for free** is still there (menu Units > Give, or `/company transfer`), within the same rules.
+- The rules that always hold: nobody can hold more than the form's maximum stake, the form's maximum number of members stands, and a seller cannot offer more units than they hold (open offers count).
+
 ## 4. Voting
 **Vote on proposals** in the main menu shows what you can vote on. A proposal is decided at once when the outcome can no longer change; otherwise after 48 hours, by the votes that were cast.
 
 ## 5. Trust
-The board manages the company's bank account and can move its money. That is intended: a company runs on trust, just like in real life. If your town wants rules for that, write laws.
+The board manages the company's bank account and can move its money. That is intended: a company runs on trust, just like in real life. If your town wants rules for that, write laws. The same goes for units: whoever buys a majority can vote the money out; that is why a partnership votes on every sale and a private company lets the members step in first. Sell to people you trust, or keep the stake caps of the legal form.
+
+**Laws and companies.** Every company account is an ordinary Eco bank account and every company has the titles "<name> Board" and "<name> Staff", so Eco's own laws can tax or regulate companies without anything extra: a law on *Currency Transfer* can take a percentage of every transfer into or out of a company account, and a title can be a condition in any law. Since Eco 0.14.3.3 a law on *Currency Trade* can check the **Store Bank Account**. Point it at a company account and the law applies only to the shops that sell from that company's account: a tax or a discount for one company, without touching other shops.
 
 ## 6. Test plan, step 1: wages
 Two players, about 30 minutes. Tick each line and note anything that differs.
@@ -132,6 +146,11 @@ Two players, about 30 minutes. Tick each line and note anything that differs.
 | 20 | Partnership: **Invite a new member**, choose the units | Proposal shows the units and the share; after the vote the player sees the same in the invitation and gets the units on accepting |
 | 21 | **Propose someone for the board** | After the vote the player gets an invitation; only after accepting they are on the board and manage the account |
 | 22 | **Profit** > propose a payout | After the vote every member gets their share; the reserve stays on the account |
+| 23 | (units on) Partnership: **Units** > Sell, 10 units at 2 each, to every member | The offer shows under Units with a Buy button for the other member |
+| 24 | The other member: Buy | A proposal "sale of units" appears; after the vote 20 is transferred (see the bank account) and the units move; both see the new holdings in Overview |
+| 25 | **Units** > Sell to an outsider (private company) | The outsider sees "Units offered to you" in the main menu, but can only buy after 24 hours; a member can take the deal at once |
+| 26 | **Units** > Leave: offer all my units | When a member buys, the seller is out (no longer member or board); the payment is on their account |
+| 27 | A buyer without money | "could not be paid"; the offer stays open; nothing moved |
 | 13 | After the next server restart | Companies, rules and progress are still there |
 
 ## 7. Feedback
@@ -142,10 +161,12 @@ Post in the **Liberiania Companies** thread in #suggestions on our Discord:
 - ideas: which wage rule, legal form or menu choice do you miss?
 
 ## 8. Not in this version
-No stock exchange, no public company, no bank and no law actions yet. Trading units is switched off until profit sharing works.
+No stock exchange, no public company, no bank and no law game values yet (law values such as "is board member of <company>" are the next planned step). Trading units (0.10.0) is a server switch; the server tells you in the menu when it is off.
 
 ## 9. Commands, for people who prefer typing
 `/companies` opens the menu; `/company help` lists all commands. The most used:
 `/company found <form>, <name>` · `/company info <name>` · `/company wage <company>, <player>, <online|offline|always>, <hours>, <formula>, <conditions>` · `/company hire <company>, <player>, <amount per day>` · `/company wages <company>` · `/company deed <company>` · `/company payroll <company>` · `/company join <company>` · `/company accept <company>` · `/company fee <company>, <amount>, <once|periodic>, <hours>` · `/company fees <company>` · `/company proposals` · `/company vote <number>, yes|no`
+
+Units: `/company offer <company>, <units>, <price per unit>[, <player>]` · `/company offers [company]` · `/company buy <number>` · `/company withdraw <number>` · `/company transfer <company>, <player>, <units>` (free)
 
 Admins: `/companyadmin enable on|off` · `/companyadmin open on|off` (all players, or admins only) · `/companyadmin module <wages|payouts|units|fees>, on|off`
